@@ -1,0 +1,175 @@
+import { NextResponse } from "next/server";
+import { desc, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { db } from "@/core/db";
+import { requireAuth } from "@/core/auth";
+import { handleApiError } from "@/core/http/apiResponse";
+import { jobWorkDcItems, jobWorkDcs } from "@/modules/04-yarn-fabric/schema";
+import { storeIssueItems, storeIssues } from "@/modules/05-procurement-stores/schema";
+import { pieceMovementItems, pieceMovements } from "@/modules/06-production-cmt/schema";
+import { shipments } from "@/modules/07-dispatch/schema";
+import { parties, processes, productionLines } from "@/modules/02-masters/schema";
+import { orders } from "@/modules/03-merchandising/schema";
+
+const buyerAlias = alias(parties, "dc_buyer_parties");
+
+export async function GET() {
+  try {
+    await requireAuth();
+
+    const [yfRows, yfItems, storeRows, storeItems, pcsRows, pcsItems, shipRows] =
+      await Promise.all([
+        db
+          .select({
+            id: jobWorkDcs.id,
+            docNo: jobWorkDcs.dcNo,
+            docDate: jobWorkDcs.dcDate,
+            stockDomain: jobWorkDcs.stockDomain,
+            processName: processes.name,
+            partyName: parties.name,
+            orderNo: orders.orderNo,
+            status: jobWorkDcs.status,
+          })
+          .from(jobWorkDcs)
+          .leftJoin(processes, eq(jobWorkDcs.processId, processes.id))
+          .leftJoin(parties, eq(jobWorkDcs.partyId, parties.id))
+          .leftJoin(orders, eq(jobWorkDcs.orderId, orders.id))
+          .orderBy(desc(jobWorkDcs.createdAt))
+          .limit(100),
+        db.select().from(jobWorkDcItems),
+        db
+          .select({
+            id: storeIssues.id,
+            docNo: storeIssues.issueNo,
+            docDate: storeIssues.issueDate,
+            issueType: storeIssues.issueType,
+            stockDomain: storeIssues.stockDomain,
+            partyName: parties.name,
+            orderNo: orders.orderNo,
+          })
+          .from(storeIssues)
+          .leftJoin(parties, eq(storeIssues.partyId, parties.id))
+          .leftJoin(orders, eq(storeIssues.orderId, orders.id))
+          .orderBy(desc(storeIssues.createdAt))
+          .limit(100),
+        db.select().from(storeIssueItems),
+        db
+          .select({
+            id: pieceMovements.id,
+            docNo: pieceMovements.docNo,
+            docDate: pieceMovements.docDate,
+            movementType: pieceMovements.movementType,
+            isInside: pieceMovements.isInside,
+            partyName: parties.name,
+            lineName: productionLines.name,
+            toProcessName: processes.name,
+            orderNo: orders.orderNo,
+          })
+          .from(pieceMovements)
+          .leftJoin(parties, eq(pieceMovements.partyId, parties.id))
+          .leftJoin(productionLines, eq(pieceMovements.productionLineId, productionLines.id))
+          .leftJoin(processes, eq(pieceMovements.toProcessId, processes.id))
+          .leftJoin(orders, eq(pieceMovements.orderId, orders.id))
+          .orderBy(desc(pieceMovements.createdAt))
+          .limit(100),
+        db.select().from(pieceMovementItems),
+        db
+          .select({
+            id: shipments.id,
+            docNo: shipments.dispatchNo,
+            docDate: shipments.dispatchDate,
+            buyerName: buyerAlias.name,
+            orderNo: orders.orderNo,
+            totalCartons: shipments.totalCartons,
+            totalPcs: shipments.totalPcs,
+            status: shipments.status,
+          })
+          .from(shipments)
+          .leftJoin(buyerAlias, eq(shipments.buyerId, buyerAlias.id))
+          .leftJoin(orders, eq(shipments.orderId, orders.id))
+          .orderBy(desc(shipments.createdAt))
+          .limit(100),
+      ]);
+
+    const unified = [
+      ...yfRows.map((d) => {
+        const totalKgs = yfItems
+          .filter((i) => i.dcId === d.id)
+          .reduce((s, i) => s + Number(i.netWeightKgs || 0), 0);
+        return {
+          key: `YF-${d.id}`,
+          category: "YARN_FABRIC" as const,
+          id: d.id,
+          docNo: d.docNo,
+          docDate: d.docDate,
+          subType: `${d.processName ?? "Job Work"} (${d.stockDomain})`,
+          partyOrLine: d.partyName ?? "—",
+          orderNo: d.orderNo ?? "General",
+          qtyDisplay: `${totalKgs.toFixed(3)} Kg`,
+          status: d.status,
+          printHref: `/yarn-fabric/dcs/${d.id}/print`,
+          secondaryPrintHref: `/yarn-fabric/dcs/${d.id}/form-jj`,
+          secondaryLabel: "Form JJ",
+        };
+      }),
+      ...storeRows.map((r) => {
+        const totalQty = storeItems
+          .filter((i) => i.issueId === r.id)
+          .reduce((s, i) => s + Number(i.qty || 0), 0);
+        return {
+          key: `STR-${r.id}`,
+          category: "ACCESSORY_STORES" as const,
+          id: r.id,
+          docNo: r.docNo,
+          docDate: r.docDate,
+          subType: `${r.issueType} (${r.stockDomain})`,
+          partyOrLine: r.partyName ?? "Internal Floor",
+          orderNo: r.orderNo ?? "General",
+          qtyDisplay: `${totalQty.toFixed(2)}`,
+          status: "POSTED",
+          printHref: `/procurement/issues/${r.id}/print`,
+          secondaryPrintHref: null,
+          secondaryLabel: null,
+        };
+      }),
+      ...pcsRows.map((p) => {
+        const items = pcsItems.filter((i) => i.movementId === p.id);
+        const pcs = items.reduce((s, i) => s + i.goodQty + i.mistakeQty, 0);
+        return {
+          key: `PCS-${p.id}`,
+          category: "GARMENT_PIECES" as const,
+          id: p.id,
+          docNo: p.docNo,
+          docDate: p.docDate,
+          subType: `${p.movementType} → ${p.toProcessName ?? "Dept"}`,
+          partyOrLine: p.isInside ? p.lineName ?? "In-House Floor" : p.partyName ?? "Job Worker",
+          orderNo: p.orderNo ?? "—",
+          qtyDisplay: `${pcs} Pcs`,
+          status: "POSTED",
+          printHref: `/production/pieces/${p.id}/print`,
+          secondaryPrintHref: null,
+          secondaryLabel: null,
+        };
+      }),
+      ...shipRows.map((s) => ({
+        key: `SHP-${s.id}`,
+        category: "SHIPMENT" as const,
+        id: s.id,
+        docNo: s.docNo,
+        docDate: s.docDate,
+        subType: "BUYER_SHIPMENT_DC",
+        partyOrLine: s.buyerName ?? "Buyer",
+        orderNo: s.orderNo ?? "—",
+        qtyDisplay: `${s.totalPcs} Pcs (${s.totalCartons} Ctns)`,
+        status: s.status,
+        printHref: `/dispatch/shipments/${s.id}/print`,
+        secondaryPrintHref: null,
+        secondaryLabel: null,
+      })),
+    ].sort((a, b) => b.docDate.localeCompare(a.docDate));
+
+    return NextResponse.json({ dcs: unified });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}

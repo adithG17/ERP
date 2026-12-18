@@ -29,6 +29,9 @@ export async function GET() {
       processes,
       commercialHeads,
       currencies,
+      locations,
+      taxTypes,
+      purposes,
     ] = await Promise.all([
       db.select().from(m.parties).where(eq(m.parties.isActive, true)).orderBy(asc(m.parties.name)),
       db.select().from(m.merchandisers).where(eq(m.merchandisers.isActive, true)).orderBy(asc(m.merchandisers.name)),
@@ -50,6 +53,9 @@ export async function GET() {
       db.select().from(m.processes).where(eq(m.processes.isActive, true)).orderBy(asc(m.processes.name)),
       db.select().from(m.commercialHeads).where(eq(m.commercialHeads.isActive, true)).orderBy(asc(m.commercialHeads.name)),
       db.select().from(m.currencies).where(eq(m.currencies.isActive, true)).orderBy(asc(m.currencies.code)),
+      db.select().from(m.locations).where(eq(m.locations.isActive, true)).orderBy(asc(m.locations.name)),
+      db.select().from(m.taxTypes).where(eq(m.taxTypes.isActive, true)).orderBy(asc(m.taxTypes.name)),
+      db.select().from(m.purposes).where(eq(m.purposes.isActive, true)).orderBy(asc(m.purposes.name)),
     ]);
 
     return NextResponse.json({
@@ -73,6 +79,9 @@ export async function GET() {
       processes,
       commercialHeads,
       currencies,
+      locations,
+      taxTypes,
+      purposes,
     });
   } catch (err) {
     return handleApiError(err);

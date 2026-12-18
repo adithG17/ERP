@@ -2,7 +2,18 @@ import { and, eq, sql } from "drizzle-orm";
 import type { DbClient, DbTransaction } from "@/core/db";
 import { documentSequences, financialYears } from "@/modules/01-admin/schema";
 
-export type DocumentType = "SAMPLE" | "ORDER" | "PO" | "GRN" | "DC" | "BILL";
+export type DocumentType =
+  | "SAMPLE"
+  | "ORDER"
+  | "QUOTATION"
+  | "PROGRAM"
+  | "CLOSURE"
+  | "REQ"
+  | "PO"
+  | "GRN"
+  | "DC"
+  | "ISSUE"
+  | "BILL";
 
 export async function getActiveFinancialYear(executor: DbClient | DbTransaction) {
   const [fy] = await executor

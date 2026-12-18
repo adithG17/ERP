@@ -14,6 +14,7 @@ import {
   users,
 } from "@/modules/01-admin/schema";
 import {
+  accessoryGroups,
   colorCombos,
   colors,
   commercialHeads,
@@ -23,6 +24,7 @@ import {
   diameters,
   fabrics,
   garmentTypes,
+  locations,
   portions,
   processGroups,
   processes,
@@ -102,9 +104,14 @@ async function main() {
   const docTypes = [
     { docType: "SAMPLE", prefix: `SMP/${fy.shortCode}/`, padding: 4 },
     { docType: "ORDER", prefix: `ORD/${fy.shortCode}/`, padding: 4 },
+    { docType: "QUOTATION", prefix: `QTN/${fy.shortCode}/`, padding: 4 },
+    { docType: "PROGRAM", prefix: `PRG/${fy.shortCode}/`, padding: 4 },
+    { docType: "CLOSURE", prefix: `JBC/${fy.shortCode}/`, padding: 4 },
+    { docType: "REQ", prefix: `REQ/${fy.shortCode}/`, padding: 4 },
     { docType: "PO", prefix: `PO/${fy.shortCode}/`, padding: 4 },
     { docType: "GRN", prefix: `GRN/${fy.shortCode}/`, padding: 4 },
     { docType: "DC", prefix: `DC/${fy.shortCode}/`, padding: 4 },
+    { docType: "ISSUE", prefix: `ISS/${fy.shortCode}/`, padding: 4 },
     { docType: "BILL", prefix: `INV/${fy.shortCode}/`, padding: 4 },
   ];
   for (const seq of docTypes) {
@@ -168,9 +175,23 @@ async function main() {
       { moduleCode: "01-admin", resourceCode: "audit", canView: true, canCreate: false, canEdit: false, canDelete: false, canApprove: false, canPrintExport: true },
       { moduleCode: "02-masters", resourceCode: "*", canView: true, canCreate: false, canEdit: false, canDelete: false, canApprove: false, canPrintExport: true },
       { moduleCode: "03-merchandising", resourceCode: "*", canView: true, canCreate: false, canEdit: false, canDelete: false, canApprove: true, canPrintExport: true },
+      { moduleCode: "04-yarn-fabric", resourceCode: "*", canView: true, canCreate: false, canEdit: false, canDelete: false, canApprove: true, canPrintExport: true },
+      { moduleCode: "05-procurement-stores", resourceCode: "*", canView: true, canCreate: false, canEdit: false, canDelete: false, canApprove: true, canPrintExport: true },
     ];
     for (const p of mgmtPerms) {
       await db.insert(rolePermissions).values({ roleId: mgmtId, ...p }).onConflictDoNothing();
+    }
+  }
+
+  const storeId = roleMap.get("STOREKEEPER");
+  if (storeId) {
+    const storePerms = [
+      { moduleCode: "02-masters", resourceCode: "*", canView: true, canCreate: false, canEdit: false, canDelete: false, canApprove: false, canPrintExport: true },
+      { moduleCode: "04-yarn-fabric", resourceCode: "*", canView: true, canCreate: true, canEdit: true, canDelete: false, canApprove: false, canPrintExport: true },
+      { moduleCode: "05-procurement-stores", resourceCode: "*", canView: true, canCreate: true, canEdit: true, canDelete: false, canApprove: false, canPrintExport: true },
+    ];
+    for (const p of storePerms) {
+      await db.insert(rolePermissions).values({ roleId: storeId, ...p }).onConflictDoNothing();
     }
   }
 
@@ -321,6 +342,17 @@ async function main() {
   }
   for (const name of ["Export Order", "Sample Development", "General Maintenance"]) {
     await db.insert(purposes).values({ name }).onConflictDoNothing();
+  }
+  for (const loc of [
+    { name: "Main Yarn & Fabric Store", locationType: "STORE" },
+    { name: "Accessory Store", locationType: "STORE" },
+    { name: "General / Consumables Store", locationType: "STORE" },
+  ]) {
+    await db.insert(locations).values(loc).onConflictDoNothing();
+  }
+  const nosUom = allUoms.find((u) => u.code === "NOS")?.id;
+  for (const name of ["Labels & Tags", "Buttons & Zippers", "Sewing Thread", "Packing Material"]) {
+    await db.insert(accessoryGroups).values({ name, defaultUomId: nosUom }).onConflictDoNothing();
   }
 
   console.log("Seed completed successfully! Default login: admin / admin123");

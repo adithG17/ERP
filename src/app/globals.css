@@ -1,8 +1,15 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
+}
+
+:root.dark {
+  --background: #09090b;
+  --foreground: #f4f4f5;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -18,13 +25,258 @@ body {
   font-family: var(--font-sans);
 }
 
+/* ============================================================================
+   Neutral Default / Legacy Dark Theme (Charcoal / Zinc)
+   Applies globally across all modules while isolating .print-paper sheets
+   ============================================================================ */
+html.dark body {
+  background-color: #09090b;
+  color: #f4f4f5;
+}
+
+/* Surfaces & Cards */
+html.dark .bg-white:not(.print-paper):not(.print-paper *) {
+  background-color: #121214;
+}
+
+html.dark .bg-slate-50:not(.print-paper):not(.print-paper *) {
+  background-color: #18181b;
+}
+
+html.dark .bg-slate-100:not(.print-paper):not(.print-paper *) {
+  background-color: #27272a;
+}
+
+html.dark div.bg-slate-900:not(.print-paper):not(.print-paper *) {
+  background-color: #27272a;
+  color: #fafafa;
+}
+
+/* Primary & Secondary Action Buttons */
+html.dark button.bg-slate-900:not(.print-paper *),
+html.dark a.bg-slate-900:not(.print-paper *),
+html.dark button.bg-blue-600:not(.print-paper *),
+html.dark a.bg-blue-600:not(.print-paper *) {
+  background-color: #f4f4f5;
+  color: #09090b;
+}
+
+html.dark button.bg-slate-900:hover:not(.print-paper *),
+html.dark a.bg-slate-900:hover:not(.print-paper *),
+html.dark button.bg-blue-600:hover:not(.print-paper *),
+html.dark a.bg-blue-600:hover:not(.print-paper *) {
+  background-color: #d4d4d8;
+}
+
+html.dark button.bg-slate-800:not(.print-paper *),
+html.dark a.bg-slate-800:not(.print-paper *) {
+  background-color: #27272a;
+  color: #fafafa;
+  border: 1px solid #3f3f46;
+}
+
+html.dark button.bg-slate-800:hover:not(.print-paper *),
+html.dark a.bg-slate-800:hover:not(.print-paper *) {
+  background-color: #3f3f46;
+}
+
+html.dark button.bg-emerald-700:not(.print-paper *),
+html.dark a.bg-emerald-700:not(.print-paper *) {
+  background-color: rgba(6, 78, 59, 0.55);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+html.dark button.bg-emerald-700:hover:not(.print-paper *),
+html.dark a.bg-emerald-700:hover:not(.print-paper *) {
+  background-color: rgba(6, 95, 70, 0.75);
+}
+
+html.dark button.bg-red-600:not(.print-paper *),
+html.dark a.bg-red-600:not(.print-paper *),
+html.dark button.bg-red-700:not(.print-paper *),
+html.dark a.bg-red-700:not(.print-paper *) {
+  background-color: rgba(127, 29, 29, 0.55);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+/* Pastel Badges, Alerts & KPI Icon Chips adapted to dark tone */
+html.dark .bg-blue-50:not(.print-paper):not(.print-paper *),
+html.dark .bg-blue-100:not(.print-paper):not(.print-paper *),
+html.dark .bg-indigo-50:not(.print-paper):not(.print-paper *),
+html.dark .bg-purple-50:not(.print-paper):not(.print-paper *),
+html.dark .bg-cyan-50:not(.print-paper):not(.print-paper *) {
+  background-color: #27272a;
+  color: #e4e4e7;
+}
+
+html.dark .bg-emerald-50:not(.print-paper):not(.print-paper *),
+html.dark .bg-teal-50:not(.print-paper):not(.print-paper *) {
+  background-color: rgba(6, 78, 59, 0.28);
+  color: #6ee7b7;
+}
+
+html.dark .bg-amber-50:not(.print-paper):not(.print-paper *) {
+  background-color: rgba(120, 53, 15, 0.28);
+  color: #fcd34d;
+}
+
+html.dark .bg-red-50:not(.print-paper):not(.print-paper *),
+html.dark .bg-red-100:not(.print-paper):not(.print-paper *),
+html.dark .bg-rose-50:not(.print-paper):not(.print-paper *) {
+  background-color: rgba(127, 29, 29, 0.28);
+  color: #fca5a5;
+}
+
+/* Typography & Icons */
+html.dark .text-slate-900:not(.print-paper):not(.print-paper *),
+html.dark .text-slate-800:not(.print-paper):not(.print-paper *) {
+  color: #fafafa;
+}
+
+html.dark .text-slate-700:not(.print-paper):not(.print-paper *) {
+  color: #e4e4e7;
+}
+
+html.dark .text-slate-600:not(.print-paper):not(.print-paper *),
+html.dark .text-slate-500:not(.print-paper):not(.print-paper *) {
+  color: #a1a1aa;
+}
+
+html.dark .text-slate-400:not(.print-paper):not(.print-paper *) {
+  color: #71717a;
+}
+
+html.dark .text-blue-600:not(.print-paper):not(.print-paper *),
+html.dark .text-blue-700:not(.print-paper):not(.print-paper *),
+html.dark .text-indigo-700:not(.print-paper):not(.print-paper *),
+html.dark .text-purple-700:not(.print-paper):not(.print-paper *),
+html.dark .text-cyan-700:not(.print-paper):not(.print-paper *) {
+  color: #e4e4e7;
+}
+
+html.dark .text-emerald-500:not(.print-paper):not(.print-paper *),
+html.dark .text-emerald-700:not(.print-paper):not(.print-paper *),
+html.dark .text-emerald-800:not(.print-paper):not(.print-paper *),
+html.dark .text-teal-700:not(.print-paper):not(.print-paper *) {
+  color: #6ee7b7;
+}
+
+html.dark .text-amber-700:not(.print-paper):not(.print-paper *),
+html.dark .text-amber-800:not(.print-paper):not(.print-paper *) {
+  color: #fcd34d;
+}
+
+html.dark .text-red-600:not(.print-paper):not(.print-paper *),
+html.dark .text-red-700:not(.print-paper):not(.print-paper *),
+html.dark .text-red-800:not(.print-paper):not(.print-paper *),
+html.dark .text-rose-700:not(.print-paper):not(.print-paper *) {
+  color: #fca5a5;
+}
+
+/* Preserve dark text on light inverted buttons */
+html.dark button.bg-slate-900:not(.print-paper *),
+html.dark a.bg-slate-900:not(.print-paper *),
+html.dark button.bg-blue-600:not(.print-paper *),
+html.dark a.bg-blue-600:not(.print-paper *) {
+  color: #09090b;
+}
+
+/* Borders & Dividers */
+html.dark .border-slate-200:not(.print-paper):not(.print-paper *),
+html.dark .border-slate-100:not(.print-paper):not(.print-paper *) {
+  border-color: #27272a;
+}
+
+html.dark .border-slate-300:not(.print-paper):not(.print-paper *),
+html.dark .border-slate-400:not(.print-paper):not(.print-paper *) {
+  border-color: #3f3f46;
+}
+
+html.dark .border-slate-900:not(.print-paper):not(.print-paper *),
+html.dark .border-blue-600:not(.print-paper):not(.print-paper *),
+html.dark .border-blue-700:not(.print-paper):not(.print-paper *) {
+  border-color: #f4f4f5;
+}
+
+html.dark .border-blue-200:not(.print-paper):not(.print-paper *),
+html.dark .border-blue-400:not(.print-paper):not(.print-paper *) {
+  border-color: #52525b;
+}
+
+html.dark .border-emerald-200:not(.print-paper):not(.print-paper *) {
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+html.dark .border-amber-200:not(.print-paper):not(.print-paper *) {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+html.dark .border-red-200:not(.print-paper):not(.print-paper *),
+html.dark .border-red-300:not(.print-paper):not(.print-paper *) {
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+html.dark .divide-slate-100 > :not(:last-child),
+html.dark .divide-slate-200 > :not(:last-child) {
+  border-color: #27272a;
+}
+
+/* Hover States */
+html.dark .hover\:bg-slate-50:hover:not(.print-paper):not(.print-paper *),
+html.dark .hover\:bg-slate-100:hover:not(.print-paper):not(.print-paper *) {
+  background-color: #1f1f23;
+}
+
+html.dark .hover\:border-slate-300:hover:not(.print-paper):not(.print-paper *),
+html.dark .hover\:border-blue-400:hover:not(.print-paper):not(.print-paper *) {
+  border-color: #52525b;
+}
+
+html.dark .hover\:text-blue-700:hover:not(.print-paper):not(.print-paper *),
+html.dark .hover\:text-slate-900:hover:not(.print-paper):not(.print-paper *) {
+  color: #ffffff;
+}
+
+/* Inputs, Selects, Options & Checkboxes */
+html.dark input:not([type="checkbox"]):not([type="radio"]):not(.print-paper *),
+html.dark select:not(.print-paper *),
+html.dark textarea:not(.print-paper *) {
+  background-color: #18181b;
+  color: #fafafa;
+  border-color: #3f3f46;
+}
+
+html.dark select option {
+  background-color: #18181b;
+  color: #fafafa;
+}
+
+html.dark input[type="checkbox"],
+html.dark input[type="radio"] {
+  accent-color: #d4d4d8;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #71717a;
+}
+
+/* Keep Legacy A4 Print Sheets bright white with crisp black ink even when Dark Mode is enabled */
+.print-paper {
+  background-color: #ffffff !important;
+  color: #000000 !important;
+}
+
 @page {
   size: A4 portrait;
   margin: 12mm;
 }
 
 @media print {
-  body {
+  body,
+  html.dark body {
     background: #ffffff !important;
     color: #000000 !important;
   }

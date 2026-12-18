@@ -28,7 +28,7 @@ export function LegacyPrintShell({
         </div>
       </div>
 
-      <div className="bg-white border border-slate-400 p-6 sm:p-8 text-black print:border-0 print:p-0 font-sans text-[11px] leading-snug">
+      <div className="print-paper bg-white border border-slate-400 p-6 sm:p-8 text-black print:border-0 print:p-0 font-sans text-[11px] leading-snug">
         <div className="text-center text-sm font-bold uppercase underline tracking-wider mb-3">
           {title}
         </div>

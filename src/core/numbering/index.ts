@@ -13,7 +13,18 @@ export type DocumentType =
   | "GRN"
   | "DC"
   | "ISSUE"
-  | "BILL";
+  | "CUT_PLAN"
+  | "CUT_ENTRY"
+  | "JOB_ORDER"
+  | "PCS_DOC"
+  | "QC"
+  | "SHIP_SCHED"
+  | "SHIPMENT"
+  | "SHIP_RETURN"
+  | "BILL"
+  | "DEBIT_NOTE"
+  | "VOUCHER"
+  | "PAYROLL";
 
 export async function getActiveFinancialYear(executor: DbClient | DbTransaction) {
   const [fy] = await executor

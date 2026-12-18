@@ -32,6 +32,10 @@ export async function GET() {
       locations,
       taxTypes,
       purposes,
+      productionLines,
+      shifts,
+      ports,
+      debitReasons,
     ] = await Promise.all([
       db.select().from(m.parties).where(eq(m.parties.isActive, true)).orderBy(asc(m.parties.name)),
       db.select().from(m.merchandisers).where(eq(m.merchandisers.isActive, true)).orderBy(asc(m.merchandisers.name)),
@@ -56,6 +60,10 @@ export async function GET() {
       db.select().from(m.locations).where(eq(m.locations.isActive, true)).orderBy(asc(m.locations.name)),
       db.select().from(m.taxTypes).where(eq(m.taxTypes.isActive, true)).orderBy(asc(m.taxTypes.name)),
       db.select().from(m.purposes).where(eq(m.purposes.isActive, true)).orderBy(asc(m.purposes.name)),
+      db.select().from(m.productionLines).where(eq(m.productionLines.isActive, true)).orderBy(asc(m.productionLines.code)),
+      db.select().from(m.shifts).where(eq(m.shifts.isActive, true)).orderBy(asc(m.shifts.code)),
+      db.select().from(m.ports).where(eq(m.ports.isActive, true)).orderBy(asc(m.ports.name)),
+      db.select().from(m.debitReasons).where(eq(m.debitReasons.isActive, true)).orderBy(asc(m.debitReasons.name)),
     ]);
 
     return NextResponse.json({
@@ -82,6 +90,10 @@ export async function GET() {
       locations,
       taxTypes,
       purposes,
+      productionLines,
+      shifts,
+      ports,
+      debitReasons,
     });
   } catch (err) {
     return handleApiError(err);

@@ -36,6 +36,7 @@ import {
   uoms,
   yarnCounts,
 } from "@/modules/02-masters/schema";
+import { bankAccounts } from "@/modules/09-accounting/schema";
 
 async function main() {
   console.log("Seeding Garment ERP Phase 1 baseline data...");
@@ -112,7 +113,18 @@ async function main() {
     { docType: "GRN", prefix: `GRN/${fy.shortCode}/`, padding: 4 },
     { docType: "DC", prefix: `DC/${fy.shortCode}/`, padding: 4 },
     { docType: "ISSUE", prefix: `ISS/${fy.shortCode}/`, padding: 4 },
+    { docType: "CUT_PLAN", prefix: `CPL/${fy.shortCode}/`, padding: 4 },
+    { docType: "CUT_ENTRY", prefix: `CUT/${fy.shortCode}/`, padding: 4 },
+    { docType: "JOB_ORDER", prefix: `JOB/${fy.shortCode}/`, padding: 4 },
+    { docType: "PCS_DOC", prefix: `PCS/${fy.shortCode}/`, padding: 4 },
+    { docType: "QC", prefix: `QC/${fy.shortCode}/`, padding: 4 },
+    { docType: "SHIP_SCHED", prefix: `SCH/${fy.shortCode}/`, padding: 4 },
+    { docType: "SHIPMENT", prefix: `SHP/${fy.shortCode}/`, padding: 4 },
+    { docType: "SHIP_RETURN", prefix: `SRET/${fy.shortCode}/`, padding: 4 },
     { docType: "BILL", prefix: `INV/${fy.shortCode}/`, padding: 4 },
+    { docType: "DEBIT_NOTE", prefix: `DN/${fy.shortCode}/`, padding: 4 },
+    { docType: "VOUCHER", prefix: `VCH/${fy.shortCode}/`, padding: 4 },
+    { docType: "PAYROLL", prefix: `PAY/${fy.shortCode}/`, padding: 4 },
   ];
   for (const seq of docTypes) {
     await db
@@ -353,6 +365,13 @@ async function main() {
   const nosUom = allUoms.find((u) => u.code === "NOS")?.id;
   for (const name of ["Labels & Tags", "Buttons & Zippers", "Sewing Thread", "Packing Material"]) {
     await db.insert(accessoryGroups).values({ name, defaultUomId: nosUom }).onConflictDoNothing();
+  }
+
+  for (const bank of [
+    { unitId: unit.id, code: "CASH", name: "Cash-in-Hand (Petty & Wage Cash)", isCashAccount: true, openingBalance: "50000" },
+    { unitId: unit.id, code: "SBI-CA", name: "State Bank of India - Current A/C", accountNo: "30001234567", ifscCode: "SBIN0000931", branch: "Tirupur Main", isCashAccount: false, openingBalance: "500000" },
+  ]) {
+    await db.insert(bankAccounts).values(bank).onConflictDoNothing();
   }
 
   console.log("Seed completed successfully! Default login: admin / admin123");

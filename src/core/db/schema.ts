@@ -3,3 +3,8 @@ export * from "@/modules/02-masters/schema";
 export * from "@/modules/03-merchandising/schema";
 export * from "@/modules/04-yarn-fabric/schema";
 export * from "@/modules/05-procurement-stores/schema";
+export * from "@/modules/06-production-cmt/schema";
+export * from "@/modules/07-dispatch/schema";
+export * from "@/modules/08-billing/schema";
+export * from "@/modules/09-accounting/schema";
+export * from "@/modules/10-hr-payroll/schema";

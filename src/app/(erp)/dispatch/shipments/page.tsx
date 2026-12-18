@@ -63,10 +63,10 @@ export default function ShipmentsPage() {
     vehicleNo: "",
     lrNo: "",
     containerNo: "",
-    grossWeightKgs: "0",
-    netWeightKgs: "0",
+    grossWeightKgs: "",
+    netWeightKgs: "",
     remarks: "",
-    items: [{ colorComboId: 0, sizeId: 0, cartons: 10, pcs: 200 }],
+    items: [{ colorComboId: 0, sizeId: 0, cartons: "", pcs: "" }],
   });
 
   const [retForm, setRetForm] = useState({
@@ -76,7 +76,7 @@ export default function ShipmentsPage() {
     transporterId: 0,
     partyDcNo: "",
     reason: "",
-    items: [{ colorComboId: 0, sizeId: 0, pcs: 20 }],
+    items: [{ colorComboId: 0, sizeId: 0, pcs: "" }],
   });
 
   async function reload() {
@@ -119,6 +119,8 @@ export default function ShipmentsPage() {
       body: JSON.stringify({
         kind: "DISPATCH",
         ...dispForm,
+        grossWeightKgs: dispForm.grossWeightKgs || "0",
+        netWeightKgs: dispForm.netWeightKgs || "0",
         transporterId: dispForm.transporterId || null,
         countryId: dispForm.countryId || null,
         portId: dispForm.portId || null,
@@ -129,7 +131,7 @@ export default function ShipmentsPage() {
         items: dispForm.items.map((i) => ({
           colorComboId: i.colorComboId || null,
           sizeId: i.sizeId || null,
-          cartons: Number(i.cartons),
+          cartons: Number(i.cartons || 0),
           pcs: Number(i.pcs),
         })),
       }),
@@ -317,6 +319,7 @@ export default function ShipmentsPage() {
               <input
                 type="number"
                 step="0.001"
+                placeholder="e.g. 150.500"
                 value={dispForm.grossWeightKgs}
                 onChange={(e) => setDispForm({ ...dispForm, grossWeightKgs: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
@@ -327,6 +330,7 @@ export default function ShipmentsPage() {
               <input
                 type="number"
                 step="0.001"
+                placeholder="e.g. 138.000"
                 value={dispForm.netWeightKgs}
                 onChange={(e) => setDispForm({ ...dispForm, netWeightKgs: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
@@ -342,7 +346,7 @@ export default function ShipmentsPage() {
                 onClick={() =>
                   setDispForm({
                     ...dispForm,
-                    items: [...dispForm.items, { colorComboId: 0, sizeId: 0, cartons: 0, pcs: 0 }],
+                    items: [...dispForm.items, { colorComboId: 0, sizeId: 0, cartons: "", pcs: "" }],
                   })
                 }
                 className="text-xs text-blue-600 hover:underline"
@@ -351,54 +355,68 @@ export default function ShipmentsPage() {
               </button>
             </div>
             {dispForm.items.map((item, idx) => (
-              <div key={idx} className="grid grid-cols-4 gap-2">
-                <select
-                  value={item.colorComboId}
-                  onChange={(e) => {
-                    const next = [...dispForm.items];
-                    next[idx].colorComboId = Number(e.target.value);
-                    setDispForm({ ...dispForm, items: next });
-                  }}
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                >
-                  <option value={0}>Combo...</option>
-                  {colorCombos.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-                <select
-                  value={item.sizeId}
-                  onChange={(e) => {
-                    const next = [...dispForm.items];
-                    next[idx].sizeId = Number(e.target.value);
-                    setDispForm({ ...dispForm, items: next });
-                  }}
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                >
-                  <option value={0}>Size...</option>
-                  {sizes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-                <input
-                  type="number"
-                  value={item.cartons}
-                  onChange={(e) => {
-                    const next = [...dispForm.items];
-                    next[idx].cartons = Number(e.target.value);
-                    setDispForm({ ...dispForm, items: next });
-                  }}
-                  placeholder="Cartons"
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                />
-                <input
-                  type="number"
-                  value={item.pcs}
-                  onChange={(e) => {
-                    const next = [...dispForm.items];
-                    next[idx].pcs = Number(e.target.value);
-                    setDispForm({ ...dispForm, items: next });
-                  }}
-                  placeholder="Pcs"
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                  required
-                />
+              <div key={idx} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Color Combo</label>
+                  <select
+                    value={item.colorComboId}
+                    onChange={(e) => {
+                      const next = [...dispForm.items];
+                      next[idx].colorComboId = Number(e.target.value);
+                      setDispForm({ ...dispForm, items: next });
+                    }}
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  >
+                    <option value={0}>Select Combo...</option>
+                    {colorCombos.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Size</label>
+                  <select
+                    value={item.sizeId}
+                    onChange={(e) => {
+                      const next = [...dispForm.items];
+                      next[idx].sizeId = Number(e.target.value);
+                      setDispForm({ ...dispForm, items: next });
+                    }}
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  >
+                    <option value={0}>Select Size...</option>
+                    {sizes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Cartons</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={item.cartons}
+                    onChange={(e) => {
+                      const next = [...dispForm.items];
+                      next[idx].cartons = e.target.value;
+                      setDispForm({ ...dispForm, items: next });
+                    }}
+                    placeholder="e.g. 10"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Total Pcs *</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={item.pcs}
+                    onChange={(e) => {
+                      const next = [...dispForm.items];
+                      next[idx].pcs = e.target.value;
+                      setDispForm({ ...dispForm, items: next });
+                    }}
+                    placeholder="e.g. 200"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                    required
+                  />
+                </div>
               </div>
             ))}
           </div>
@@ -469,14 +487,16 @@ export default function ShipmentsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Returned Pcs</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Returned Pcs *</label>
               <input
                 type="number"
+                min={1}
+                placeholder="e.g. 20"
                 value={retForm.items[0].pcs}
                 onChange={(e) =>
                   setRetForm({
                     ...retForm,
-                    items: [{ ...retForm.items[0], pcs: Number(e.target.value) }],
+                    items: [{ ...retForm.items[0], pcs: e.target.value }],
                   })
                 }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"

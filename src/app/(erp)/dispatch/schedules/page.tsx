@@ -39,7 +39,7 @@ export default function ShipmentSchedulesPage() {
     countryId: 0,
     portId: 0,
     mode: "SEA",
-    plannedQty: 500,
+    plannedQty: "",
     remarks: "",
   });
 
@@ -170,8 +170,10 @@ export default function ShipmentSchedulesPage() {
               <label className="block text-xs font-medium text-slate-600 mb-1">Planned Qty (Pcs)</label>
               <input
                 type="number"
+                min={1}
+                placeholder="e.g. 1000"
                 value={form.plannedQty}
-                onChange={(e) => setForm({ ...form, plannedQty: Number(e.target.value) })}
+                onChange={(e) => setForm({ ...form, plannedQty: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 required
               />

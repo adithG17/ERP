@@ -11,6 +11,7 @@ import {
   shipmentItems,
   shipmentReturnItems,
   shipmentReturns,
+  shipmentSchedules,
   shipments,
 } from "@/modules/07-dispatch/schema";
 import { postPieceLedgerEntries } from "@/modules/06-production-cmt/pieceLedgerService";
@@ -88,6 +89,7 @@ const shipmentPostSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("DISPATCH"),
     dispatchDate: z.string(),
+    scheduleId: z.number().int().optional().nullable(),
     orderId: z.number().int(),
     buyerId: z.number().int(),
     transporterId: z.number().int().optional().nullable(),
@@ -204,6 +206,13 @@ export async function POST(req: Request) {
         }
 
         await postPieceLedgerEntries(tx, ledgerEntries);
+
+        if (body.scheduleId) {
+          await tx
+            .update(shipmentSchedules)
+            .set({ status: "SHIPPED" })
+            .where(eq(shipmentSchedules.id, body.scheduleId));
+        }
 
         await recordAuditLog(
           {

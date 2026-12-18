@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db } from "@/core/db";
@@ -7,15 +6,22 @@ import { recordAuditLog } from "@/core/audit";
 import { companyProfile } from "@/modules/01-admin/schema";
 import {
   colors,
+  diameters,
   fabrics,
   parties,
   processes,
   yarnCounts,
+  yarnMills,
 } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
-import { jobWorkDcItems, jobWorkDcs } from "@/modules/04-yarn-fabric/schema";
+import {
+  jobWorkDcItems,
+  jobWorkDcPrograms,
+  jobWorkDcs,
+  yarnFabricPrograms,
+} from "@/modules/04-yarn-fabric/schema";
 import { formatDate, formatNumber } from "@/lib/utils";
-import { PrintButton } from "@/components/PrintButton";
+import { LegacyPrintShell } from "@/components/printing/LegacyPrintShell";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +45,7 @@ export default async function PrintJobWorkDcPage({
       goodsValue: jobWorkDcs.goodsValue,
       remarks: jobWorkDcs.remarks,
       processName: processes.name,
+      programNo: yarnFabricPrograms.programNo,
       partyName: parties.name,
       partyAddress: parties.addressLine1,
       partyCity: parties.city,
@@ -47,6 +54,7 @@ export default async function PrintJobWorkDcPage({
     })
     .from(jobWorkDcs)
     .leftJoin(processes, eq(jobWorkDcs.processId, processes.id))
+    .leftJoin(yarnFabricPrograms, eq(jobWorkDcs.programId, yarnFabricPrograms.id))
     .leftJoin(parties, eq(jobWorkDcs.partyId, parties.id))
     .leftJoin(orders, eq(jobWorkDcs.orderId, orders.id))
     .where(eq(jobWorkDcs.id, dcId))
@@ -57,17 +65,38 @@ export default async function PrintJobWorkDcPage({
   const items = await db
     .select({
       yarnCount: yarnCounts.name,
+      yarnMill: yarnMills.name,
       fabric: fabrics.name,
       color: colors.name,
       lotNo: jobWorkDcItems.lotNo,
       bagsOrRolls: jobWorkDcItems.bagsOrRolls,
+      cones: jobWorkDcItems.cones,
       netWeightKgs: jobWorkDcItems.netWeightKgs,
+      grossWeightKgs: jobWorkDcItems.grossWeightKgs,
     })
     .from(jobWorkDcItems)
     .leftJoin(yarnCounts, eq(jobWorkDcItems.yarnCountId, yarnCounts.id))
+    .leftJoin(yarnMills, eq(jobWorkDcItems.yarnMillId, yarnMills.id))
     .leftJoin(fabrics, eq(jobWorkDcItems.fabricId, fabrics.id))
     .leftJoin(colors, eq(jobWorkDcItems.colorId, colors.id))
     .where(eq(jobWorkDcItems.dcId, dcId));
+
+  const progs = await db
+    .select({
+      dia: diameters.name,
+      fabric: fabrics.name,
+      color: colors.name,
+      greyGsm: jobWorkDcPrograms.greyGsm,
+      gg: jobWorkDcPrograms.gg,
+      ll: jobWorkDcPrograms.ll,
+      progKgs: jobWorkDcPrograms.progKgs,
+      progPcs: jobWorkDcPrograms.progPcs,
+    })
+    .from(jobWorkDcPrograms)
+    .leftJoin(diameters, eq(jobWorkDcPrograms.diaId, diameters.id))
+    .leftJoin(fabrics, eq(jobWorkDcPrograms.fabricId, fabrics.id))
+    .leftJoin(colors, eq(jobWorkDcPrograms.colorId, colors.id))
+    .where(eq(jobWorkDcPrograms.dcId, dcId));
 
   await recordAuditLog({
     userId: user.id,
@@ -77,89 +106,126 @@ export default async function PrintJobWorkDcPage({
     entityType: "job_work_dcs",
     entityId: dc.id,
     documentNo: dc.dcNo,
-    summary: `Opened A4 Job-Work DC print view for ${dc.dcNo}`,
+    summary: `Opened Legacy A4 Job-Work DC print view for ${dc.dcNo}`,
   });
 
   const totalBags = items.reduce((s, i) => s + i.bagsOrRolls, 0);
-  const totalKgs = items.reduce((s, i) => s + Number(i.netWeightKgs || 0), 0);
+  const totalNet = items.reduce((s, i) => s + Number(i.netWeightKgs || 0), 0);
+  const totalGross = items.reduce((s, i) => s + Number(i.grossWeightKgs || 0), 0);
 
   return (
-    <div className="space-y-4">
-      <div className="no-print flex items-center justify-between">
-        <Link href="/yarn-fabric/dcs" className="text-sm font-medium text-blue-700 hover:underline">
-          ← Back to Delivery Challans
-        </Link>
-        <PrintButton />
+    <LegacyPrintShell
+      backHref="/yarn-fabric/dcs"
+      backLabel="Back to Delivery Challans"
+      title={`MATERIAL DELIVERY - ${dc.processName?.toUpperCase() ?? "JOB WORK"}`}
+    >
+      <div className="grid grid-cols-2 border border-black mb-2">
+        <div className="p-2 border-r border-black">
+          <div className="font-bold text-xs uppercase">{company?.name ?? "Garment ERP"}</div>
+          <div>{[company?.addressLine1, company?.city, company?.pincode].filter(Boolean).join(", ")}</div>
+          <div>Phone: {company?.phone ?? "—"} | GSTIN: {company?.gstin ?? "—"}</div>
+        </div>
+        <div className="p-2">
+          <div><strong>To : {dc.partyName}</strong></div>
+          <div>{[dc.partyAddress, dc.partyCity].filter(Boolean).join(", ")}</div>
+          <div>GSTIN NO: {dc.partyGstin ?? "—"}</div>
+        </div>
       </div>
 
-      <div className="bg-white border border-slate-300 p-8 rounded-lg text-slate-900 print:border-0 print:p-0">
-        <div className="text-center border-b-2 border-slate-900 pb-2 mb-4">
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-600">
-            Job-Work Delivery Challan ({dc.processName})
-          </div>
-          <h1 className="text-xl font-bold uppercase">{company?.name ?? "Garment ERP"}</h1>
-          <p className="text-xs text-slate-600">
-            {[company?.addressLine1, company?.city, company?.state, company?.pincode].filter(Boolean).join(", ")} | GSTIN: {company?.gstin ?? "—"}
-          </p>
-        </div>
+      <div className="border border-black p-2 mb-2 text-[10px]">
+        <strong>D.C No :</strong> {dc.dcNo} &nbsp;|&nbsp;
+        <strong>Date :</strong> {formatDate(dc.dcDate)} &nbsp;|&nbsp;
+        <strong>Prog.No :</strong> {dc.programNo ?? "—"} &nbsp;|&nbsp;
+        <strong>Ord.Ref :</strong> {dc.orderNo ?? "GENERAL"}
+      </div>
 
-        <div className="grid grid-cols-2 gap-4 text-xs border border-slate-300 p-3 mb-4">
-          <div>
-            <div className="text-slate-500">To Job Worker:</div>
-            <div className="font-bold text-sm">{dc.partyName}</div>
-            <div>{[dc.partyAddress, dc.partyCity].filter(Boolean).join(", ")}</div>
-            <div>GSTIN: {dc.partyGstin ?? "—"}</div>
-          </div>
-          <div className="space-y-1">
-            <div><strong>DC No:</strong> {dc.dcNo}</div>
-            <div><strong>Date:</strong> {formatDate(dc.dcDate)}</div>
-            <div><strong>Order Ref:</strong> {dc.orderNo ?? "General"}</div>
-            <div><strong>Vehicle No:</strong> {dc.vehicleNo ?? "—"}</div>
-          </div>
-        </div>
-
-        <table className="w-full text-xs border-collapse border border-slate-300 mb-5">
-          <thead>
-            <tr className="bg-slate-100">
-              <th className="border border-slate-300 px-2 py-1.5 text-left">Sl</th>
-              <th className="border border-slate-300 px-2 py-1.5 text-left">Material Description</th>
-              <th className="border border-slate-300 px-2 py-1.5 text-left">Color</th>
-              <th className="border border-slate-300 px-2 py-1.5 text-left">Lot No</th>
-              <th className="border border-slate-300 px-2 py-1.5 text-right">Bags / Rolls</th>
-              <th className="border border-slate-300 px-2 py-1.5 text-right">Net Wgt (Kg)</th>
+      <table className="w-full border-collapse border border-black mb-3 text-[10px]">
+        <thead>
+          <tr className="bg-slate-100">
+            <th className="border border-black px-2 py-1 text-left">Sl</th>
+            <th className="border border-black px-2 py-1 text-left">Yarn / Fabric Descr.</th>
+            <th className="border border-black px-2 py-1 text-left">Colour</th>
+            <th className="border border-black px-2 py-1 text-left">LotNo</th>
+            <th className="border border-black px-2 py-1 text-right">Bags/Rls</th>
+            <th className="border border-black px-2 py-1 text-right">Net Wgt Kg</th>
+            <th className="border border-black px-2 py-1 text-right">Grs Wgt Kg</th>
+            <th className="border border-black px-2 py-1 text-right">Cone</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item, idx) => (
+            <tr key={idx}>
+              <td className="border border-black px-2 py-1">{idx + 1}</td>
+              <td className="border border-black px-2 py-1">
+                {[item.yarnCount, item.yarnMill, item.fabric].filter(Boolean).join(" - ") || "Material"}
+              </td>
+              <td className="border border-black px-2 py-1">{item.color ?? "Grey"}</td>
+              <td className="border border-black px-2 py-1">{item.lotNo ?? "—"}</td>
+              <td className="border border-black px-2 py-1 text-right">{item.bagsOrRolls}</td>
+              <td className="border border-black px-2 py-1 text-right">{formatNumber(item.netWeightKgs, 3)}</td>
+              <td className="border border-black px-2 py-1 text-right">{Number(item.grossWeightKgs) > 0 ? formatNumber(item.grossWeightKgs, 3) : "—"}</td>
+              <td className="border border-black px-2 py-1 text-right">{item.cones || "—"}</td>
             </tr>
-          </thead>
-          <tbody>
-            {items.map((item, idx) => (
-              <tr key={idx}>
-                <td className="border border-slate-300 px-2 py-1">{idx + 1}</td>
-                <td className="border border-slate-300 px-2 py-1">
-                  {[item.yarnCount, item.fabric].filter(Boolean).join(" / ") || "Material"}
-                </td>
-                <td className="border border-slate-300 px-2 py-1">{item.color ?? "Grey"}</td>
-                <td className="border border-slate-300 px-2 py-1">{item.lotNo ?? "—"}</td>
-                <td className="border border-slate-300 px-2 py-1 text-right">{item.bagsOrRolls}</td>
-                <td className="border border-slate-300 px-2 py-1 text-right">{formatNumber(item.netWeightKgs, 3)}</td>
+          ))}
+          <tr className="font-bold">
+            <td colSpan={4} className="border border-black px-2 py-1 text-right">TOTAL :</td>
+            <td className="border border-black px-2 py-1 text-right">{totalBags}</td>
+            <td className="border border-black px-2 py-1 text-right">{formatNumber(totalNet, 3)}</td>
+            <td className="border border-black px-2 py-1 text-right">{totalGross > 0 ? formatNumber(totalGross, 3) : "—"}</td>
+            <td className="border border-black px-2 py-1"></td>
+          </tr>
+        </tbody>
+      </table>
+
+      {progs.length > 0 && (
+        <>
+          <div className="font-bold mb-1">PROGRAMME</div>
+          <table className="w-full border-collapse border border-black mb-3 text-[10px]">
+            <thead>
+              <tr className="bg-slate-100">
+                <th className="border border-black px-2 py-1 text-left">Dia</th>
+                <th className="border border-black px-2 py-1 text-left">Fabric Description</th>
+                <th className="border border-black px-2 py-1 text-left">Colour</th>
+                <th className="border border-black px-2 py-1 text-right">Gsm</th>
+                <th className="border border-black px-2 py-1 text-right">GG</th>
+                <th className="border border-black px-2 py-1 text-right">LL</th>
+                <th className="border border-black px-2 py-1 text-right">Prog.Kgs</th>
+                <th className="border border-black px-2 py-1 text-right">Pcs</th>
               </tr>
-            ))}
-            <tr className="font-bold bg-slate-50">
-              <td colSpan={4} className="border border-slate-300 px-2 py-1.5 text-right">TOTAL</td>
-              <td className="border border-slate-300 px-2 py-1.5 text-right">{totalBags}</td>
-              <td className="border border-slate-300 px-2 py-1.5 text-right">{formatNumber(totalKgs, 3)}</td>
-            </tr>
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {progs.map((p, idx) => (
+                <tr key={idx}>
+                  <td className="border border-black px-2 py-1">{p.dia ?? "—"}</td>
+                  <td className="border border-black px-2 py-1">{p.fabric ?? "—"}</td>
+                  <td className="border border-black px-2 py-1">{p.color ?? "Grey"}</td>
+                  <td className="border border-black px-2 py-1 text-right">{p.greyGsm ?? "—"}</td>
+                  <td className="border border-black px-2 py-1 text-right">{p.gg ?? "—"}</td>
+                  <td className="border border-black px-2 py-1 text-right">{p.ll ?? "—"}</td>
+                  <td className="border border-black px-2 py-1 text-right">{formatNumber(p.progKgs, 3)}</td>
+                  <td className="border border-black px-2 py-1 text-right">{p.progPcs || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
 
-        <p className="text-[11px] italic text-slate-600 mb-8">
-          Goods sent for process on Job-Work basis only. Not for sale. Returnable after processing.
-        </p>
-
-        <div className="grid grid-cols-3 gap-6 pt-8 text-xs text-center">
-          <div className="border-t border-slate-400 pt-1">Receiver&apos;s Signature</div>
-          <div className="border-t border-slate-400 pt-1">Delivered By: {dc.deliveredBy || "—"}</div>
-          <div className="border-t border-slate-400 pt-1">For {company?.name ?? "Garment ERP"}</div>
+      <div className="border border-black p-2 mb-3 text-[10px] space-y-0.5">
+        <div><strong>Approx Value of Goods :</strong> ₹ {formatNumber(dc.goodsValue, 2)}</div>
+        <div><strong>Delivered By :</strong> {dc.deliveredBy ?? "—"} &nbsp;|&nbsp; <strong>Vech.No :</strong> {dc.vehicleNo ?? "—"}</div>
+        {dc.remarks && <div><strong>Remarks :</strong> {dc.remarks}</div>}
+        <div className="italic pt-1">
+          Goods Sent For Process on Jobwork Basis only. No Purchase or Sales Involved.
         </div>
       </div>
-    </div>
+
+      <div className="grid grid-cols-4 gap-4 pt-12 text-center border-t border-dashed border-black mt-6 text-[10px]">
+        <div>Prepared By</div>
+        <div>Checked By</div>
+        <div>Receiver&apos;s Sign</div>
+        <div className="font-bold">For {company?.name ?? "Garment ERP"}</div>
+      </div>
+    </LegacyPrintShell>
   );
 }

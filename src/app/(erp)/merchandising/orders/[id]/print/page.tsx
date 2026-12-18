@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db } from "@/core/db";
@@ -7,19 +6,23 @@ import { recordAuditLog } from "@/core/audit";
 import { companyProfile } from "@/modules/01-admin/schema";
 import {
   colorCombos,
+  diameters,
   fabrics,
+  merchandisers,
   parties,
   portions,
+  processes,
   sizes,
 } from "@/modules/02-masters/schema";
 import {
   orderBudgets,
   orderFabricConsumption,
+  orderGarmentProcessSequence,
   orderQtyMatrix,
   orders,
 } from "@/modules/03-merchandising/schema";
 import { formatDate, formatNumber } from "@/lib/utils";
-import { PrintButton } from "@/components/PrintButton";
+import { LegacyPrintShell } from "@/components/printing/LegacyPrintShell";
 
 export const dynamic = "force-dynamic";
 
@@ -42,14 +45,16 @@ export default async function PrintOrderSheetPage({
       deliveryDate: orders.deliveryDate,
       totalOrderQty: orders.totalOrderQty,
       totalProdQty: orders.totalProdQty,
+      prodExcessPct: orders.prodExcessPct,
       saleRate: orders.saleRate,
       status: orders.status,
       remarks: orders.remarks,
       buyerName: parties.name,
-      buyerCity: parties.city,
+      merchName: merchandisers.name,
     })
     .from(orders)
     .leftJoin(parties, eq(orders.buyerId, parties.id))
+    .leftJoin(merchandisers, eq(orders.merchandiserId, merchandisers.id))
     .where(eq(orders.id, orderId))
     .limit(1);
 
@@ -71,6 +76,7 @@ export default async function PrintOrderSheetPage({
     .select({
       portionName: portions.name,
       fabricName: fabrics.name,
+      knitDia: diameters.name,
       greyGsm: orderFabricConsumption.greyGsm,
       finishGsm: orderFabricConsumption.finishGsm,
       pieceWeightGm: orderFabricConsumption.pieceWeightGm,
@@ -78,7 +84,19 @@ export default async function PrintOrderSheetPage({
     .from(orderFabricConsumption)
     .leftJoin(portions, eq(orderFabricConsumption.portionId, portions.id))
     .leftJoin(fabrics, eq(orderFabricConsumption.fabricId, fabrics.id))
+    .leftJoin(diameters, eq(orderFabricConsumption.knitDiaId, diameters.id))
     .where(eq(orderFabricConsumption.orderId, orderId));
+
+  const cmtSeq = await db
+    .select({
+      seqNo: orderGarmentProcessSequence.seqNo,
+      processName: processes.name,
+      excessPct: orderGarmentProcessSequence.excessPct,
+      ratePerPcs: orderGarmentProcessSequence.ratePerPcs,
+    })
+    .from(orderGarmentProcessSequence)
+    .leftJoin(processes, eq(orderGarmentProcessSequence.processId, processes.id))
+    .where(eq(orderGarmentProcessSequence.orderId, orderId));
 
   const [budget] = await db
     .select()
@@ -94,146 +112,147 @@ export default async function PrintOrderSheetPage({
     entityType: "orders",
     entityId: order.id,
     documentNo: order.orderNo,
-    summary: `Opened A4 print view for order ${order.orderNo}`,
+    summary: `Opened Legacy A4 print view for order ${order.orderNo}`,
   });
 
+  // Group size columns cleanly for legacy matrix layout
+  const sizeCols = Array.from(new Set(matrix.map((m) => m.sizeName || "Std")));
+  const comboNames = Array.from(new Set(matrix.map((m) => m.comboName || "Combo")));
+
   return (
-    <div className="space-y-4">
-      <div className="no-print flex items-center justify-between">
-        <Link
-          href={`/merchandising/orders/${order.id}`}
-          className="text-sm font-medium text-blue-700 hover:underline"
-        >
-          ← Back to Order Workspace
-        </Link>
-        <PrintButton />
-      </div>
-
-      <div className="bg-white border border-slate-300 p-8 rounded-lg text-slate-900 print:border-0 print:p-0">
-        {/* A4 Company Header */}
-        <div className="border-b-2 border-slate-900 pb-4 mb-4 flex justify-between items-start">
-          <div>
-            <h1 className="text-xl font-bold uppercase tracking-wide">
-              {company?.name ?? "Garment ERP"}
-            </h1>
-            <p className="text-xs text-slate-600">
-              {[company?.addressLine1, company?.city, company?.state, company?.pincode]
-                .filter(Boolean)
-                .join(", ")}
-            </p>
-            <p className="text-xs text-slate-600">
-              GSTIN: {company?.gstin ?? "—"} • Phone: {company?.phone ?? "—"}
-            </p>
-          </div>
-          <div className="text-right">
-            <div className="text-sm font-bold uppercase">Order Specification Sheet</div>
-            <div className="text-base font-bold text-slate-900">{order.orderNo}</div>
-            <div className="text-xs text-slate-600">Order Date: {formatDate(order.orderDate)}</div>
-          </div>
+    <LegacyPrintShell
+      backHref={`/merchandising/orders/${order.id}`}
+      backLabel="Back to Order Workspace"
+      title="ORDER DETAILS"
+    >
+      <div className="grid grid-cols-2 border border-black mb-3">
+        <div className="p-2 border-r border-black">
+          <div className="font-bold text-xs uppercase">{company?.name ?? "Garment ERP"}</div>
+          <div>{[company?.addressLine1, company?.city, company?.pincode].filter(Boolean).join(", ")}</div>
+          <div>Phone: {company?.phone ?? "—"} | GSTIN: {company?.gstin ?? "—"}</div>
         </div>
-
-        {/* Order Meta */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs border border-slate-300 p-3 mb-5">
-          <div>
-            <span className="text-slate-500 block">Buyer</span>
-            <span className="font-semibold">{order.buyerName ?? "—"}</span>
-          </div>
-          <div>
-            <span className="text-slate-500 block">Style No</span>
-            <span className="font-semibold">{order.styleNo}</span>
-          </div>
-          <div>
-            <span className="text-slate-500 block">Delivery Date</span>
-            <span className="font-semibold">{formatDate(order.deliveryDate)}</span>
-          </div>
-          <div>
-            <span className="text-slate-500 block">Ord / Prod Qty</span>
-            <span className="font-semibold">
-              {formatNumber(order.totalOrderQty, 0)} / {formatNumber(order.totalProdQty, 0)} pcs
-            </span>
-          </div>
-        </div>
-
-        {/* Quantity Breakdown */}
-        <h2 className="text-xs font-bold uppercase text-slate-700 mb-2">
-          1. Color &amp; Size Breakdown
-        </h2>
-        <table className="w-full text-xs border-collapse border border-slate-300 mb-5">
-          <thead>
-            <tr className="bg-slate-100">
-              <th className="border border-slate-300 px-2 py-1.5 text-left">Color Combo</th>
-              <th className="border border-slate-300 px-2 py-1.5 text-left">Size</th>
-              <th className="border border-slate-300 px-2 py-1.5 text-right">Order Qty</th>
-              <th className="border border-slate-300 px-2 py-1.5 text-right">Prod Qty</th>
-            </tr>
-          </thead>
-          <tbody>
-            {matrix.map((m, idx) => (
-              <tr key={idx}>
-                <td className="border border-slate-300 px-2 py-1">{m.comboName ?? "—"}</td>
-                <td className="border border-slate-300 px-2 py-1">{m.sizeName ?? "—"}</td>
-                <td className="border border-slate-300 px-2 py-1 text-right">{m.orderQty}</td>
-                <td className="border border-slate-300 px-2 py-1 text-right">{m.prodQty}</td>
-              </tr>
-            ))}
-            {matrix.length === 0 && (
-              <tr>
-                <td colSpan={4} className="border border-slate-300 px-2 py-2 text-center text-slate-500">
-                  No quantity breakdown rows entered.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-
-        {/* Fabric Consumption */}
-        <h2 className="text-xs font-bold uppercase text-slate-700 mb-2">
-          2. Fabric Consumption &amp; GSM
-        </h2>
-        <table className="w-full text-xs border-collapse border border-slate-300 mb-5">
-          <thead>
-            <tr className="bg-slate-100">
-              <th className="border border-slate-300 px-2 py-1.5 text-left">Portion</th>
-              <th className="border border-slate-300 px-2 py-1.5 text-left">Fabric</th>
-              <th className="border border-slate-300 px-2 py-1.5 text-right">Grey GSM</th>
-              <th className="border border-slate-300 px-2 py-1.5 text-right">Final GSM</th>
-              <th className="border border-slate-300 px-2 py-1.5 text-right">Pcs Wgt (gm)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {consumption.map((c, idx) => (
-              <tr key={idx}>
-                <td className="border border-slate-300 px-2 py-1">{c.portionName ?? "All"}</td>
-                <td className="border border-slate-300 px-2 py-1">{c.fabricName ?? "—"}</td>
-                <td className="border border-slate-300 px-2 py-1 text-right">{c.greyGsm ?? "—"}</td>
-                <td className="border border-slate-300 px-2 py-1 text-right">{c.finishGsm ?? "—"}</td>
-                <td className="border border-slate-300 px-2 py-1 text-right">{c.pieceWeightGm}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        {/* Budget Summary if exists */}
-        {budget && (
-          <div className="border border-slate-300 p-3 mb-6 text-xs flex justify-between">
-            <div>
-              <strong>Budget Status:</strong> {budget.status}
-            </div>
-            <div>
-              <strong>Sales:</strong> ₹{formatNumber(budget.totalSalesValue)} |{" "}
-              <strong>Cost:</strong> ₹{formatNumber(budget.totalBudgetCost)} |{" "}
-              <strong>Est. Profit:</strong> ₹{formatNumber(budget.estimatedProfit)}
-            </div>
-          </div>
-        )}
-
-        {/* Signatory Block */}
-        <div className="grid grid-cols-3 gap-6 pt-10 text-xs text-center">
-          <div className="border-t border-slate-400 pt-1">Prepared By</div>
-          <div className="border-t border-slate-400 pt-1">Merchandiser</div>
-          <div className="border-t border-slate-400 pt-1">Authorized Signatory</div>
+        <div className="p-2 space-y-0.5">
+          <div><strong>Order No :</strong> {order.orderNo}</div>
+          <div><strong>Style No :</strong> {order.styleNo}</div>
+          <div><strong>Buyer :</strong> {order.buyerName ?? "—"} &nbsp;|&nbsp; <strong>Merch :</strong> {order.merchName ?? "—"}</div>
+          <div><strong>Ord.Qty :</strong> {formatNumber(order.totalOrderQty, 0)} &nbsp;|&nbsp; <strong>Prod.Qty :</strong> {formatNumber(order.totalProdQty, 0)} (+{order.prodExcessPct}%)</div>
+          <div><strong>Ord.Dt :</strong> {formatDate(order.orderDate)} &nbsp;|&nbsp; <strong>Del.Dt :</strong> {formatDate(order.deliveryDate)}</div>
         </div>
       </div>
-    </div>
+
+      <div className="font-bold mb-1">1. Order &amp; Production Qty Breakdown</div>
+      <table className="w-full border-collapse border border-black mb-3 text-[10px]">
+        <thead>
+          <tr className="bg-slate-100">
+            <th className="border border-black px-2 py-1 text-left">Sl</th>
+            <th className="border border-black px-2 py-1 text-left">Colour / Combo</th>
+            {sizeCols.map((sz) => (
+              <th key={sz} className="border border-black px-2 py-1 text-right">{sz} (Ord/Prod)</th>
+            ))}
+            <th className="border border-black px-2 py-1 text-right">Total Ord</th>
+            <th className="border border-black px-2 py-1 text-right">Total Prod</th>
+          </tr>
+        </thead>
+        <tbody>
+          {comboNames.map((combo, idx) => {
+            const rows = matrix.filter((m) => (m.comboName || "Combo") === combo);
+            const tOrd = rows.reduce((s, r) => s + r.orderQty, 0);
+            const tProd = rows.reduce((s, r) => s + r.prodQty, 0);
+            return (
+              <tr key={combo}>
+                <td className="border border-black px-2 py-1">{idx + 1}</td>
+                <td className="border border-black px-2 py-1">{combo}</td>
+                {sizeCols.map((sz) => {
+                  const cell = rows.find((r) => (r.sizeName || "Std") === sz);
+                  return (
+                    <td key={sz} className="border border-black px-2 py-1 text-right">
+                      {cell ? `${cell.orderQty} / ${cell.prodQty}` : "—"}
+                    </td>
+                  );
+                })}
+                <td className="border border-black px-2 py-1 text-right font-bold">{tOrd}</td>
+                <td className="border border-black px-2 py-1 text-right font-bold">{tProd}</td>
+              </tr>
+            );
+          })}
+          {comboNames.length === 0 && (
+            <tr>
+              <td colSpan={sizeCols.length + 4} className="border border-black px-2 py-2 text-center">
+                No quantity matrix rows entered.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+
+      <div className="font-bold mb-1">2. Fabric Grammage &amp; Dia Details</div>
+      <table className="w-full border-collapse border border-black mb-3 text-[10px]">
+        <thead>
+          <tr className="bg-slate-100">
+            <th className="border border-black px-2 py-1 text-left">Portion</th>
+            <th className="border border-black px-2 py-1 text-left">Fabric Descr</th>
+            <th className="border border-black px-2 py-1 text-center">Knit Dia</th>
+            <th className="border border-black px-2 py-1 text-right">Grey GSM</th>
+            <th className="border border-black px-2 py-1 text-right">Final GSM</th>
+            <th className="border border-black px-2 py-1 text-right">Pcs Wgt (gm)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {consumption.map((c, idx) => (
+            <tr key={idx}>
+              <td className="border border-black px-2 py-1">{c.portionName ?? "All"}</td>
+              <td className="border border-black px-2 py-1">{c.fabricName ?? "—"}</td>
+              <td className="border border-black px-2 py-1 text-center">{c.knitDia ?? "—"}</td>
+              <td className="border border-black px-2 py-1 text-right">{c.greyGsm ?? "—"}</td>
+              <td className="border border-black px-2 py-1 text-right">{c.finishGsm ?? "—"}</td>
+              <td className="border border-black px-2 py-1 text-right">{c.pieceWeightGm}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {cmtSeq.length > 0 && (
+        <>
+          <div className="font-bold mb-1">3. Garment Process Sequence &amp; Excess %</div>
+          <table className="w-full border-collapse border border-black mb-3 text-[10px]">
+            <thead>
+              <tr className="bg-slate-100">
+                <th className="border border-black px-2 py-1 text-left">Seq</th>
+                <th className="border border-black px-2 py-1 text-left">Process</th>
+                <th className="border border-black px-2 py-1 text-right">Excess %</th>
+                <th className="border border-black px-2 py-1 text-right">Rate / Pc</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cmtSeq.map((s) => (
+                <tr key={s.seqNo}>
+                  <td className="border border-black px-2 py-1">{s.seqNo}</td>
+                  <td className="border border-black px-2 py-1">{s.processName}</td>
+                  <td className="border border-black px-2 py-1 text-right">{s.excessPct}%</td>
+                  <td className="border border-black px-2 py-1 text-right">₹{s.ratePerPcs}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+
+      {budget && (
+        <div className="border border-black p-2 mb-4 flex justify-between text-[10px]">
+          <span><strong>Budget Status:</strong> {budget.status}</span>
+          <span>
+            <strong>Sales:</strong> ₹{formatNumber(budget.totalSalesValue)} &nbsp;|&nbsp;
+            <strong>Cost:</strong> ₹{formatNumber(budget.totalBudgetCost)} &nbsp;|&nbsp;
+            <strong>Profit:</strong> ₹{formatNumber(budget.estimatedProfit)}
+          </span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-3 gap-6 pt-12 text-center border-t border-dashed border-black mt-8 text-[10px]">
+        <div>Prepared By</div>
+        <div>Merchandiser</div>
+        <div>For {company?.name ?? "Garment ERP"}</div>
+      </div>
+    </LegacyPrintShell>
   );
 }

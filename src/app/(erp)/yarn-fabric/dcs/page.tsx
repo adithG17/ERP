@@ -253,9 +253,14 @@ export default function JobWorkDcsPage() {
                   <td className="py-2.5 px-4 text-right font-semibold">{formatNumber(kg, 3)}</td>
                   <td className="py-2.5 px-4"><span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold">{d.status}</span></td>
                   <td className="py-2.5 px-4">
-                    <Link href={`/yarn-fabric/dcs/${d.id}/print`} className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">
-                      <Printer className="h-3.5 w-3.5" /> A4 DC
-                    </Link>
+                    <div className="flex items-center gap-1.5">
+                      <Link href={`/yarn-fabric/dcs/${d.id}/print`} className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">
+                        <Printer className="h-3.5 w-3.5" /> A4 DC
+                      </Link>
+                      <Link href={`/yarn-fabric/dcs/${d.id}/form-jj`} className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">
+                        Form JJ
+                      </Link>
+                    </div>
                   </td>
                 </tr>
               );

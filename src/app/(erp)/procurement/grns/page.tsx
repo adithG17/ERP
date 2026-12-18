@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Save, X } from "lucide-react";
+import { Plus, Save, X, Printer } from "lucide-react";
+import Link from "next/link";
 import { formatDate, formatNumber } from "@/lib/utils";
 
 interface Lookup {
@@ -269,6 +270,7 @@ export default function GrnsPage() {
               <th className="py-2.5 px-4">Party</th>
               <th className="py-2.5 px-4">Party DC / PO</th>
               <th className="py-2.5 px-4 text-right">Physical Qty</th>
+              <th className="py-2.5 px-4">Print</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -282,11 +284,16 @@ export default function GrnsPage() {
                   <td className="py-2.5 px-4">{g.partyName ?? "—"}</td>
                   <td className="py-2.5 px-4 text-xs text-slate-600">{g.partyDcNo ?? "—"} {g.poNo ? `• ${g.poNo}` : ""}</td>
                   <td className="py-2.5 px-4 text-right font-semibold text-emerald-700">+{formatNumber(total, 3)}</td>
+                  <td className="py-2.5 px-4">
+                    <Link href={`/procurement/grns/${g.id}/print`} className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">
+                      <Printer className="h-3.5 w-3.5" /> A4 GRN
+                    </Link>
+                  </td>
                 </tr>
               );
             })}
             {grns.length === 0 && (
-              <tr><td colSpan={6} className="py-8 text-center text-slate-500">No GRNs posted yet.</td></tr>
+              <tr><td colSpan={7} className="py-8 text-center text-slate-500">No GRNs posted yet.</td></tr>
             )}
           </tbody>
         </table>

@@ -26,6 +26,11 @@ import {
   PackageCheck,
   Warehouse,
   FileSpreadsheet,
+  Scissors,
+  CalendarCheck,
+  Receipt,
+  Landmark,
+  Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -47,7 +52,10 @@ interface AppShellProps {
 const NAV_SECTIONS = [
   {
     label: "Overview",
-    items: [{ href: "/", label: "Dashboard", icon: LayoutDashboard }],
+    items: [
+      { href: "/", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/reports", label: "Reports & Excel", icon: FileSpreadsheet },
+    ],
   },
   {
     label: "3. Merchandising & Orders",
@@ -75,6 +83,44 @@ const NAV_SECTIONS = [
       { href: "/procurement/grns", label: "Goods Receipts (GRN)", icon: PackageCheck },
       { href: "/procurement/issues", label: "Issues & Returns", icon: Truck },
       { href: "/procurement/stock", label: "Stock Ledger", icon: Warehouse },
+    ],
+  },
+  {
+    label: "6. Production, CMT & QC",
+    items: [
+      { href: "/production/cutting", label: "Cutting Plan & Prod", icon: Scissors },
+      { href: "/production/job-orders", label: "CMT Work Orders", icon: ClipboardList },
+      { href: "/production/pieces", label: "Piece DCs & WIP", icon: Layers },
+      { href: "/production/quality", label: "Quality & PMS Logs", icon: ShieldCheck },
+    ],
+  },
+  {
+    label: "7. Dispatch & Shipments",
+    items: [
+      { href: "/dispatch/schedules", label: "Shipment Schedules", icon: CalendarCheck },
+      { href: "/dispatch/shipments", label: "Dispatches & Returns", icon: Truck },
+    ],
+  },
+  {
+    label: "8. Billing & Debit Notes",
+    items: [
+      { href: "/billing/bills", label: "Bills & Invoices", icon: Receipt },
+      { href: "/billing/debit-notes", label: "Debit Notes", icon: ClipboardList },
+    ],
+  },
+  {
+    label: "9. Financial Accounting",
+    items: [
+      { href: "/accounting/vouchers", label: "Cash & Bank Vouchers", icon: Landmark },
+      { href: "/accounting/ledgers", label: "Ledgers, Ageing & Tax", icon: Calculator },
+    ],
+  },
+  {
+    label: "10. HR, Attendance & Payroll",
+    items: [
+      { href: "/hr/employees", label: "Workers & Staff", icon: Users },
+      { href: "/hr/attendance", label: "Daily Attendance", icon: CalendarClock },
+      { href: "/hr/payroll", label: "Wages & Payroll", icon: Wallet },
     ],
   },
   {

@@ -9,6 +9,10 @@ import {
   ArrowRight,
   CheckCircle2,
   AlertTriangle,
+  Scissors,
+  Truck,
+  Receipt,
+  Users,
 } from "lucide-react";
 import { db } from "@/core/db";
 import {
@@ -17,6 +21,10 @@ import {
   orderTaTasks,
   sampleOrders,
 } from "@/modules/03-merchandising/schema";
+import { pieceLedger } from "@/modules/06-production-cmt/schema";
+import { shipments } from "@/modules/07-dispatch/schema";
+import { bills } from "@/modules/08-billing/schema";
+import { employees } from "@/modules/10-hr-payroll/schema";
 import { parties } from "@/modules/02-masters/schema";
 import { formatDate, formatNumber } from "@/lib/utils";
 
@@ -49,6 +57,32 @@ export default async function DashboardPage() {
       pendingTasks: sql<number>`count(*) filter (where ${orderTaTasks.status} in ('PENDING', 'IN_PROGRESS', 'DELAYED'))::int`,
     })
     .from(orderTaTasks);
+
+  const [wipStats] = await db
+    .select({
+      wipPcs: sql<number>`coalesce(sum(${pieceLedger.qtyDelta}), 0)::int`,
+    })
+    .from(pieceLedger);
+
+  const [shipStats] = await db
+    .select({
+      totalShipments: sql<number>`count(*)::int`,
+      shippedPcs: sql<number>`coalesce(sum(${shipments.totalPcs}), 0)::int`,
+    })
+    .from(shipments);
+
+  const [billStats] = await db
+    .select({
+      unpaidBills: sql<number>`count(*) filter (where ${bills.status} in ('PASSED', 'PARTIAL'))::int`,
+      outstandingAmt: sql<string>`coalesce(sum(greatest(0, ${bills.netAmount} - ${bills.paidAmount})) filter (where ${bills.status} in ('PASSED', 'PARTIAL')), 0)::text`,
+    })
+    .from(bills);
+
+  const [empStats] = await db
+    .select({
+      activeEmployees: sql<number>`count(*) filter (where ${employees.isActive} = true)::int`,
+    })
+    .from(employees);
 
   const recentOrders = await db
     .select({
@@ -114,6 +148,38 @@ export default async function DashboardPage() {
       href: "/merchandising/ta",
       color: "text-emerald-700 bg-emerald-50",
     },
+    {
+      label: "Floor WIP Pcs",
+      value: wipStats?.wipPcs ?? 0,
+      sub: "Live piece ledger balance",
+      icon: Scissors,
+      href: "/production/pieces",
+      color: "text-purple-700 bg-purple-50",
+    },
+    {
+      label: "Shipped Garments",
+      value: shipStats?.shippedPcs ?? 0,
+      sub: `${shipStats?.totalShipments ?? 0} dispatch(es)`,
+      icon: Truck,
+      href: "/dispatch/shipments",
+      color: "text-cyan-700 bg-cyan-50",
+    },
+    {
+      label: "Open Bills Balance",
+      value: `₹${formatNumber(billStats?.outstandingAmt ?? 0, 0)}`,
+      sub: `${billStats?.unpaidBills ?? 0} bill(s) open`,
+      icon: Receipt,
+      href: "/accounting/ledgers",
+      color: "text-rose-700 bg-rose-50",
+    },
+    {
+      label: "Workforce Strength",
+      value: empStats?.activeEmployees ?? 0,
+      sub: "Workers & staff active",
+      icon: Users,
+      href: "/hr/employees",
+      color: "text-teal-700 bg-teal-50",
+    },
   ];
 
   return (
@@ -121,10 +187,10 @@ export default async function DashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
-            Merchandising &amp; ERP Overview
+            Garment ERP Executive Overview
           </h1>
           <p className="text-sm text-slate-500">
-            Phase 1: Core Admin, Master Data, Sampling, Buyer Orders &amp; Budgets
+            Unified 10-Module Operations: Merchandising, Yarn/Fabric, Stores, Production, Dispatch, Billing, Accounts &amp; HR
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

@@ -51,6 +51,18 @@ const RESOURCES = [
   { moduleCode: "05-procurement-stores", resourceCode: "grns", label: "Stores: Goods Receipts (GRN)" },
   { moduleCode: "05-procurement-stores", resourceCode: "issues", label: "Stores: Issues & Returns" },
   { moduleCode: "05-procurement-stores", resourceCode: "stock", label: "Stores: Stock Ledger" },
+  { moduleCode: "06-production-cmt", resourceCode: "cutting", label: "Production: Cutting Plans & Prod" },
+  { moduleCode: "06-production-cmt", resourceCode: "job_orders", label: "Production: Cutting & CMT Orders" },
+  { moduleCode: "06-production-cmt", resourceCode: "pieces", label: "Production: Piece DCs & WIP" },
+  { moduleCode: "06-production-cmt", resourceCode: "quality", label: "Production: QC & Hourly PMS" },
+  { moduleCode: "07-dispatch", resourceCode: "schedules", label: "Dispatch: Shipment Schedules" },
+  { moduleCode: "07-dispatch", resourceCode: "shipments", label: "Dispatch: Dispatches & Returns" },
+  { moduleCode: "08-billing", resourceCode: "bills", label: "Billing: Bills & Sales Invoices" },
+  { moduleCode: "08-billing", resourceCode: "debit_notes", label: "Billing: Debit Notes" },
+  { moduleCode: "09-accounting", resourceCode: "vouchers", label: "Accounts: Vouchers & Statements" },
+  { moduleCode: "10-hr-payroll", resourceCode: "employees", label: "HR: Workers & Staff Master" },
+  { moduleCode: "10-hr-payroll", resourceCode: "attendance", label: "HR: Daily Attendance" },
+  { moduleCode: "10-hr-payroll", resourceCode: "payroll", label: "HR: Wages & Payroll Runs" },
 ];
 
 export default function UsersRbacPage() {

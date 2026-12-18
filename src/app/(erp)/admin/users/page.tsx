@@ -42,6 +42,15 @@ const RESOURCES = [
   { moduleCode: "03-merchandising", resourceCode: "orders", label: "Merchandising: Buyer Orders" },
   { moduleCode: "03-merchandising", resourceCode: "budgets", label: "Merchandising: Budgets" },
   { moduleCode: "03-merchandising", resourceCode: "ta", label: "Merchandising: Time & Action" },
+  { moduleCode: "04-yarn-fabric", resourceCode: "quotations", label: "Yarn/Fab: Rate Quotations" },
+  { moduleCode: "04-yarn-fabric", resourceCode: "programs", label: "Yarn/Fab: Knit/Dye Programs" },
+  { moduleCode: "04-yarn-fabric", resourceCode: "dcs", label: "Yarn/Fab: Job-Work DCs" },
+  { moduleCode: "04-yarn-fabric", resourceCode: "closures", label: "Yarn/Fab: Job Closures" },
+  { moduleCode: "05-procurement-stores", resourceCode: "requisitions", label: "Stores: Requisitions" },
+  { moduleCode: "05-procurement-stores", resourceCode: "pos", label: "Stores: Purchase Orders" },
+  { moduleCode: "05-procurement-stores", resourceCode: "grns", label: "Stores: Goods Receipts (GRN)" },
+  { moduleCode: "05-procurement-stores", resourceCode: "issues", label: "Stores: Issues & Returns" },
+  { moduleCode: "05-procurement-stores", resourceCode: "stock", label: "Stores: Stock Ledger" },
 ];
 
 export default function UsersRbacPage() {

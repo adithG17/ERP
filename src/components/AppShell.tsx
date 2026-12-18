@@ -20,6 +20,12 @@ import {
   LogOut,
   Factory,
   ChevronRight,
+  Layers,
+  Truck,
+  ShoppingCart,
+  PackageCheck,
+  Warehouse,
+  FileSpreadsheet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -50,6 +56,25 @@ const NAV_SECTIONS = [
       { href: "/merchandising/orders", label: "Buyer Orders", icon: ClipboardList },
       { href: "/merchandising/budgets", label: "Costing & Budgets", icon: Calculator },
       { href: "/merchandising/ta", label: "Time & Action", icon: CalendarClock },
+    ],
+  },
+  {
+    label: "4. Yarn & Fabric Planning",
+    items: [
+      { href: "/yarn-fabric/quotations", label: "Rate Quotations", icon: FileSpreadsheet },
+      { href: "/yarn-fabric/programs", label: "Knit & Dye Programs", icon: Layers },
+      { href: "/yarn-fabric/dcs", label: "Job-Work DCs", icon: Truck },
+      { href: "/yarn-fabric/closures", label: "Job Closures", icon: ClipboardList },
+    ],
+  },
+  {
+    label: "5. Procurement & Stores",
+    items: [
+      { href: "/procurement/requisitions", label: "Requisitions", icon: ClipboardList },
+      { href: "/procurement/pos", label: "Purchase Orders", icon: ShoppingCart },
+      { href: "/procurement/grns", label: "Goods Receipts (GRN)", icon: PackageCheck },
+      { href: "/procurement/issues", label: "Issues & Returns", icon: Truck },
+      { href: "/procurement/stock", label: "Stock Ledger", icon: Warehouse },
     ],
   },
   {

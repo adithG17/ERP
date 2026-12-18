@@ -1,0 +1,219 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Plus, Save, X } from "lucide-react";
+import { formatDate, formatNumber } from "@/lib/utils";
+
+interface Lookup {
+  id: number;
+  name: string;
+  isJobWorker?: boolean;
+}
+
+interface ClosureRow {
+  id: number;
+  closureNo: string;
+  closureDate: string;
+  partyName: string | null;
+  processName: string | null;
+  orderNo: string | null;
+  sentKgs: string;
+  receivedKgs: string;
+  returnedKgs: string;
+  processLossKgs: string;
+  lossPct: string;
+}
+
+export default function JobWorkClosuresPage() {
+  const [closures, setClosures] = useState<ClosureRow[]>([]);
+  const [parties, setParties] = useState<Lookup[]>([]);
+  const [processes, setProcesses] = useState<Lookup[]>([]);
+  const [programs, setPrograms] = useState<{ id: number; programNo: string }[]>([]);
+  const [dcs, setDcs] = useState<{ id: number; dcNo: string }[]>([]);
+  const [orders, setOrders] = useState<{ id: number; orderNo: string }[]>([]);
+  const [creating, setCreating] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const [form, setForm] = useState({
+    closureDate: new Date().toISOString().slice(0, 10),
+    partyId: 0,
+    processId: 0,
+    programId: 0,
+    dcId: 0,
+    orderId: 0,
+    sentKgs: "0",
+    receivedKgs: "0",
+    returnedKgs: "0",
+    remarks: "",
+  });
+
+  async function reload() {
+    const res = await fetch("/api/v1/yarn-fabric/closures");
+    if (res.ok) setClosures((await res.json()).closures);
+  }
+
+  useEffect(() => {
+    Promise.all([
+      fetch("/api/v1/yarn-fabric/closures").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/v1/masters/bootstrap").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/v1/yarn-fabric/programs").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/v1/yarn-fabric/dcs").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/v1/merchandising/orders").then((r) => (r.ok ? r.json() : null)),
+    ]).then(([cData, bData, pData, dcData, oData]) => {
+      if (cData) setClosures(cData.closures);
+      if (bData) {
+        setParties(bData.parties.filter((p: Lookup) => p.isJobWorker));
+        setProcesses(bData.processes);
+      }
+      if (pData) setPrograms(pData.programs);
+      if (dcData) setDcs(dcData.dcs);
+      if (oData) setOrders(oData.orders);
+    });
+  }, []);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    setMsg(null);
+    const res = await fetch("/api/v1/yarn-fabric/closures", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...form,
+        programId: form.programId || null,
+        dcId: form.dcId || null,
+        orderId: form.orderId || null,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setErr(data.error ?? "Failed to close job work");
+      return;
+    }
+    setMsg(`Closed job work ${data.closure.closureNo}`);
+    setCreating(false);
+    await reload();
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900">Job-Work Closures &amp; Process Loss</h1>
+          <p className="text-sm text-slate-500">
+            Reconcile sent vs. received vs. returned weights and close knitting/dyeing job orders.
+          </p>
+        </div>
+        <button
+          onClick={() => setCreating(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white cursor-pointer"
+        >
+          <Plus className="h-4 w-4" /> Close Job Work
+        </button>
+      </div>
+
+      {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{msg}</div>}
+      {err && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{err}</div>}
+
+      {creating && (
+        <form onSubmit={handleSubmit} className="rounded-xl border border-blue-200 bg-white p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+            <h2 className="text-sm font-semibold text-slate-900">Close Job-Work Program / DC</h2>
+            <button type="button" onClick={() => setCreating(false)}><X className="h-4 w-4" /></button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Job Worker *</label>
+              <select required value={form.partyId} onChange={(e) => setForm({ ...form, partyId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
+                <option value={0}>Select...</option>
+                {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Process *</label>
+              <select required value={form.processId} onChange={(e) => setForm({ ...form, processId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
+                <option value={0}>Select...</option>
+                {processes.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Date</label>
+              <input type="date" required value={form.closureDate} onChange={(e) => setForm({ ...form, closureDate: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Program</label>
+              <select value={form.programId} onChange={(e) => setForm({ ...form, programId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
+                <option value={0}>Optional...</option>
+                {programs.map((p) => <option key={p.id} value={p.id}>{p.programNo}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">DC Ref</label>
+              <select value={form.dcId} onChange={(e) => setForm({ ...form, dcId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
+                <option value={0}>Optional...</option>
+                {dcs.map((d) => <option key={d.id} value={d.id}>{d.dcNo}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Order</label>
+              <select value={form.orderId} onChange={(e) => setForm({ ...form, orderId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
+                <option value={0}>Optional...</option>
+                {orders.map((o) => <option key={o.id} value={o.id}>{o.orderNo}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Sent Kgs *</label>
+              <input type="number" step="0.001" required value={form.sentKgs} onChange={(e) => setForm({ ...form, sentKgs: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Received Kgs *</label>
+              <input type="number" step="0.001" required value={form.receivedKgs} onChange={(e) => setForm({ ...form, receivedKgs: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Returned Kgs</label>
+              <input type="number" step="0.001" value={form.returnedKgs} onChange={(e) => setForm({ ...form, returnedKgs: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setCreating(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">Cancel</button>
+            <button type="submit" className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white cursor-pointer"><Save className="h-4 w-4" /> Save Closure</button>
+          </div>
+        </form>
+      )}
+
+      <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
+              <th className="py-2.5 px-4">Closure No</th>
+              <th className="py-2.5 px-4">Date</th>
+              <th className="py-2.5 px-4">Party / Process</th>
+              <th className="py-2.5 px-4 text-right">Sent Kgs</th>
+              <th className="py-2.5 px-4 text-right">Recd Kgs</th>
+              <th className="py-2.5 px-4 text-right">Loss Kgs (%)</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {closures.map((c) => (
+              <tr key={c.id} className="hover:bg-slate-50">
+                <td className="py-2.5 px-4 font-semibold text-slate-900">{c.closureNo}</td>
+                <td className="py-2.5 px-4 text-slate-600">{formatDate(c.closureDate)}</td>
+                <td className="py-2.5 px-4 text-xs">{c.partyName} • {c.processName}</td>
+                <td className="py-2.5 px-4 text-right">{formatNumber(c.sentKgs, 3)}</td>
+                <td className="py-2.5 px-4 text-right">{formatNumber(c.receivedKgs, 3)}</td>
+                <td className="py-2.5 px-4 text-right font-semibold text-amber-700">
+                  {formatNumber(c.processLossKgs, 3)} ({formatNumber(c.lossPct, 2)}%)
+                </td>
+              </tr>
+            ))}
+            {closures.length === 0 && (
+              <tr><td colSpan={6} className="py-8 text-center text-slate-500">No closures recorded yet.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

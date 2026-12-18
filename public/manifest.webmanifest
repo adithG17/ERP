@@ -1,0 +1,16 @@
+{
+  "name": "Garment ERP",
+  "short_name": "GarmentERP",
+  "description": "Modernized Garment Manufacturing & Merchandising ERP",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "any",
+      "type": "image/x-icon"
+    }
+  ]
+}

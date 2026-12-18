@@ -41,7 +41,7 @@ export default function DebitNotesPage() {
     billId: 0,
     debitReasonId: 0,
     remarks: "",
-    items: [{ description: "", qty: "10", uomId: 0, rate: "250" }],
+    items: [{ description: "", qty: "", uomId: 0, rate: "" }],
   });
 
   async function reload() {
@@ -198,56 +198,68 @@ export default function DebitNotesPage() {
           <div className="space-y-2">
             <span className="text-xs font-semibold text-slate-600">Debit Items</span>
             {form.items.map((item, idx) => (
-              <div key={idx} className="grid grid-cols-4 gap-2">
-                <input
-                  value={item.description}
-                  onChange={(e) => {
-                    const next = [...form.items];
-                    next[idx].description = e.target.value;
-                    setForm({ ...form, items: next });
-                  }}
-                  placeholder="Particulars *"
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                  required
-                />
-                <input
-                  type="number"
-                  step="0.001"
-                  value={item.qty}
-                  onChange={(e) => {
-                    const next = [...form.items];
-                    next[idx].qty = e.target.value;
-                    setForm({ ...form, items: next });
-                  }}
-                  placeholder="Debit Qty"
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                  required
-                />
-                <select
-                  value={item.uomId}
-                  onChange={(e) => {
-                    const next = [...form.items];
-                    next[idx].uomId = Number(e.target.value);
-                    setForm({ ...form, items: next });
-                  }}
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                >
-                  <option value={0}>UOM</option>
-                  {uoms.map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}
-                </select>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={item.rate}
-                  onChange={(e) => {
-                    const next = [...form.items];
-                    next[idx].rate = e.target.value;
-                    setForm({ ...form, items: next });
-                  }}
-                  placeholder="Rate (₹)"
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                  required
-                />
+              <div key={idx} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Particulars *</label>
+                  <input
+                    value={item.description}
+                    onChange={(e) => {
+                      const next = [...form.items];
+                      next[idx].description = e.target.value;
+                      setForm({ ...form, items: next });
+                    }}
+                    placeholder="e.g. Excess shrinkage"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Debit Qty *</label>
+                  <input
+                    type="number"
+                    step="0.001"
+                    value={item.qty}
+                    onChange={(e) => {
+                      const next = [...form.items];
+                      next[idx].qty = e.target.value;
+                      setForm({ ...form, items: next });
+                    }}
+                    placeholder="e.g. 12.500"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">UOM</label>
+                  <select
+                    value={item.uomId}
+                    onChange={(e) => {
+                      const next = [...form.items];
+                      next[idx].uomId = Number(e.target.value);
+                      setForm({ ...form, items: next });
+                    }}
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  >
+                    <option value={0}>Select UOM...</option>
+                    {uoms.map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Rate (₹) *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={item.rate}
+                    onChange={(e) => {
+                      const next = [...form.items];
+                      next[idx].rate = e.target.value;
+                      setForm({ ...form, items: next });
+                    }}
+                    placeholder="e.g. 320.00"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                    required
+                  />
+                </div>
               </div>
             ))}
           </div>

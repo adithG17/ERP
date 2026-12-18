@@ -38,9 +38,9 @@ export default function AttendancePage() {
     shiftId: 0,
     employeeId: 0,
     status: "PRESENT",
-    shiftsWorked: "1",
-    otHours: "0",
-    piecesDone: 0,
+    shiftsWorked: "",
+    otHours: "",
+    piecesDone: "",
     remarks: "",
   });
 
@@ -75,9 +75,9 @@ export default function AttendancePage() {
           {
             employeeId: form.employeeId,
             status: form.status,
-            shiftsWorked: form.shiftsWorked,
-            otHours: form.otHours,
-            piecesDone: Number(form.piecesDone),
+            shiftsWorked: form.shiftsWorked || "0",
+            otHours: form.otHours || "0",
+            piecesDone: Number(form.piecesDone || 0),
             remarks: form.remarks || null,
           },
         ],
@@ -185,6 +185,7 @@ export default function AttendancePage() {
               <input
                 type="number"
                 step="0.5"
+                placeholder="e.g. 1.0"
                 value={form.shiftsWorked}
                 onChange={(e) => setForm({ ...form, shiftsWorked: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
@@ -195,6 +196,7 @@ export default function AttendancePage() {
               <input
                 type="number"
                 step="0.5"
+                placeholder="e.g. 2.0"
                 value={form.otHours}
                 onChange={(e) => setForm({ ...form, otHours: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
@@ -204,8 +206,10 @@ export default function AttendancePage() {
               <label className="block text-xs font-medium text-slate-600 mb-1">Pieces Completed</label>
               <input
                 type="number"
+                min={0}
+                placeholder="e.g. 85"
                 value={form.piecesDone}
-                onChange={(e) => setForm({ ...form, piecesDone: Number(e.target.value) })}
+                onChange={(e) => setForm({ ...form, piecesDone: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>

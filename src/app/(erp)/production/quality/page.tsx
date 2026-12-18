@@ -58,10 +58,10 @@ export default function QualityAndPmsPage() {
     orderId: 0,
     processId: 0,
     productionLineId: 0,
-    checkedQty: 100,
-    passedQty: 96,
-    reworkQty: 3,
-    rejectedQty: 1,
+    checkedQty: "",
+    passedQty: "",
+    reworkQty: "",
+    rejectedQty: "",
     defectSummary: "",
     result: "PASS",
     remarks: "",
@@ -74,10 +74,10 @@ export default function QualityAndPmsPage() {
     shiftId: 0,
     orderId: 0,
     processId: 0,
-    operatorCount: 25,
-    targetPcs: 120,
-    actualPcs: 115,
-    reworkPcs: 2,
+    operatorCount: "",
+    targetPcs: "",
+    actualPcs: "",
+    reworkPcs: "",
     bundleCode: "",
   });
 
@@ -119,6 +119,10 @@ export default function QualityAndPmsPage() {
       body: JSON.stringify({
         kind: "QC",
         ...qcForm,
+        checkedQty: Number(qcForm.checkedQty),
+        passedQty: Number(qcForm.passedQty || 0),
+        reworkQty: Number(qcForm.reworkQty || 0),
+        rejectedQty: Number(qcForm.rejectedQty || 0),
         processId: qcForm.processId || null,
         productionLineId: qcForm.productionLineId || null,
         defectSummary: qcForm.defectSummary || null,
@@ -145,6 +149,10 @@ export default function QualityAndPmsPage() {
       body: JSON.stringify({
         kind: "HOURLY",
         ...hourlyForm,
+        operatorCount: Number(hourlyForm.operatorCount || 0),
+        targetPcs: Number(hourlyForm.targetPcs || 0),
+        actualPcs: Number(hourlyForm.actualPcs || 0),
+        reworkPcs: Number(hourlyForm.reworkPcs || 0),
         shiftId: hourlyForm.shiftId || null,
         processId: hourlyForm.processId || null,
         bundleCode: hourlyForm.bundleCode || null,
@@ -282,21 +290,26 @@ export default function QualityAndPmsPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Checked Qty</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Checked Qty *</label>
               <input
                 type="number"
+                min={1}
+                placeholder="e.g. 100"
                 value={qcForm.checkedQty}
-                onChange={(e) => setQcForm({ ...qcForm, checkedQty: Number(e.target.value) })}
+                onChange={(e) => setQcForm({ ...qcForm, checkedQty: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 required
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Passed Qty</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Passed Qty *</label>
               <input
                 type="number"
+                min={0}
+                required
+                placeholder="e.g. 96"
                 value={qcForm.passedQty}
-                onChange={(e) => setQcForm({ ...qcForm, passedQty: Number(e.target.value) })}
+                onChange={(e) => setQcForm({ ...qcForm, passedQty: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>
@@ -304,8 +317,10 @@ export default function QualityAndPmsPage() {
               <label className="block text-xs font-medium text-slate-600 mb-1">Rework Qty</label>
               <input
                 type="number"
+                min={0}
+                placeholder="e.g. 3"
                 value={qcForm.reworkQty}
-                onChange={(e) => setQcForm({ ...qcForm, reworkQty: Number(e.target.value) })}
+                onChange={(e) => setQcForm({ ...qcForm, reworkQty: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>
@@ -313,8 +328,10 @@ export default function QualityAndPmsPage() {
               <label className="block text-xs font-medium text-slate-600 mb-1">Rejected Qty</label>
               <input
                 type="number"
+                min={0}
+                placeholder="e.g. 1"
                 value={qcForm.rejectedQty}
-                onChange={(e) => setQcForm({ ...qcForm, rejectedQty: Number(e.target.value) })}
+                onChange={(e) => setQcForm({ ...qcForm, rejectedQty: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>
@@ -398,20 +415,26 @@ export default function QualityAndPmsPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Target Pcs</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Target Pcs *</label>
               <input
                 type="number"
+                min={0}
+                required
+                placeholder="e.g. 120"
                 value={hourlyForm.targetPcs}
-                onChange={(e) => setHourlyForm({ ...hourlyForm, targetPcs: Number(e.target.value) })}
+                onChange={(e) => setHourlyForm({ ...hourlyForm, targetPcs: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Actual Pcs</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Actual Pcs *</label>
               <input
                 type="number"
+                min={0}
+                required
+                placeholder="e.g. 115"
                 value={hourlyForm.actualPcs}
-                onChange={(e) => setHourlyForm({ ...hourlyForm, actualPcs: Number(e.target.value) })}
+                onChange={(e) => setHourlyForm({ ...hourlyForm, actualPcs: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>
@@ -419,8 +442,10 @@ export default function QualityAndPmsPage() {
               <label className="block text-xs font-medium text-slate-600 mb-1">Rework Pcs</label>
               <input
                 type="number"
+                min={0}
+                placeholder="e.g. 2"
                 value={hourlyForm.reworkPcs}
-                onChange={(e) => setHourlyForm({ ...hourlyForm, reworkPcs: Number(e.target.value) })}
+                onChange={(e) => setHourlyForm({ ...hourlyForm, reworkPcs: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>

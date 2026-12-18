@@ -309,9 +309,10 @@ export default function PartiesMasterPage() {
               <input
                 type="number"
                 step="0.01"
-                value={editing.tdsPct ?? "0"}
+                placeholder="e.g. 2"
+                value={editing.tdsPct ?? ""}
                 onChange={(e) => setEditing({ ...editing, tdsPct: e.target.value })}
-                className="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                className="w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
               />
             </div>
           </div>

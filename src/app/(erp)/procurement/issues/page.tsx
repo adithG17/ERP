@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Save, X } from "lucide-react";
+import Link from "next/link";
+import { Plus, Printer, Save, X } from "lucide-react";
 import { formatDate, formatNumber } from "@/lib/utils";
 
 interface Lookup {
@@ -41,7 +42,7 @@ export default function StoreIssuesPage() {
     orderId: 0,
     locationId: 0,
     remarks: "",
-    items: [{ yarnCountId: 0, fabricId: 0, accessoryId: 0, colorId: 0, lotNo: "", itemDescription: "", qty: "0" }],
+    items: [{ yarnCountId: 0, fabricId: 0, accessoryId: 0, colorId: 0, lotNo: "", itemDescription: "", qty: "" }],
   });
 
   async function reload() {
@@ -176,33 +177,54 @@ export default function StoreIssuesPage() {
           <div className="space-y-2">
             <div className="flex justify-between items-center">
               <span className="text-xs font-semibold text-slate-700">Line Items</span>
-              <button type="button" onClick={() => setForm({ ...form, items: [...form.items, { yarnCountId: 0, fabricId: 0, accessoryId: 0, colorId: 0, lotNo: "", itemDescription: "", qty: "0" }] })} className="text-xs font-medium text-blue-700">+ Add Line</button>
+              <button type="button" onClick={() => setForm({ ...form, items: [...form.items, { yarnCountId: 0, fabricId: 0, accessoryId: 0, colorId: 0, lotNo: "", itemDescription: "", qty: "" }] })} className="text-xs font-medium text-blue-700">+ Add Line</button>
             </div>
             {form.items.map((item, idx) => (
               <div key={idx} className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 {form.stockDomain === "ACCESSORY" ? (
-                  <select value={item.accessoryId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, accessoryId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
-                    <option value={0}>Accessory...</option>
-                    {accessories.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                  </select>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Accessory</label>
+                    <select value={item.accessoryId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, accessoryId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
+                      <option value={0}>Select Accessory...</option>
+                      {accessories.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                    </select>
+                  </div>
                 ) : form.stockDomain === "YARN" ? (
-                  <select value={item.yarnCountId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, yarnCountId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
-                    <option value={0}>Yarn Count...</option>
-                    {yarnCounts.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
-                  </select>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Yarn Count</label>
+                    <select value={item.yarnCountId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, yarnCountId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
+                      <option value={0}>Select Count...</option>
+                      {yarnCounts.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
+                    </select>
+                  </div>
                 ) : (
-                  <select value={item.fabricId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, fabricId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
-                    <option value={0}>Fabric...</option>
-                    {fabrics.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-                  </select>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Fabric</label>
+                    <select value={item.fabricId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, fabricId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
+                      <option value={0}>Select Fabric...</option>
+                      {fabrics.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                    </select>
+                  </div>
                 )}
-                <select value={item.colorId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, colorId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
-                  <option value={0}>Color...</option>
-                  {colors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-                <input placeholder="Lot No" value={item.lotNo} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, lotNo: e.target.value }; setForm({ ...form, items: n }); }} className="rounded border border-slate-300 px-2 py-1.5 text-xs" />
-                <input placeholder="Description" value={item.itemDescription} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, itemDescription: e.target.value }; setForm({ ...form, items: n }); }} className="rounded border border-slate-300 px-2 py-1.5 text-xs" />
-                <input type="number" step="0.001" placeholder="Qty" value={item.qty} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, qty: e.target.value }; setForm({ ...form, items: n }); }} className="rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Color</label>
+                  <select value={item.colorId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, colorId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
+                    <option value={0}>Select Color...</option>
+                    {colors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Lot No</label>
+                  <input placeholder="e.g. LOT-12" value={item.lotNo} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, lotNo: e.target.value }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Description</label>
+                  <input placeholder="e.g. Poly Thread" value={item.itemDescription} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, itemDescription: e.target.value }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Issue / Return Qty *</label>
+                  <input type="number" step="0.001" required placeholder="e.g. 50.000" value={item.qty} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, qty: e.target.value }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                </div>
               </div>
             ))}
           </div>
@@ -223,6 +245,7 @@ export default function StoreIssuesPage() {
               <th className="py-2.5 px-4">Type / Domain</th>
               <th className="py-2.5 px-4">Party / Order</th>
               <th className="py-2.5 px-4 text-right">Qty</th>
+              <th className="py-2.5 px-4 text-right">Print</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -235,11 +258,19 @@ export default function StoreIssuesPage() {
                   <td className="py-2.5 px-4 text-xs">{r.issueType} ({r.stockDomain})</td>
                   <td className="py-2.5 px-4 text-xs text-slate-600">{r.partyName ?? "Internal"} {r.orderNo ? `• ${r.orderNo}` : ""}</td>
                   <td className="py-2.5 px-4 text-right font-semibold">{formatNumber(total, 3)}</td>
+                  <td className="py-2.5 px-4 text-right">
+                    <Link
+                      href={`/procurement/issues/${r.id}/print`}
+                      className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline"
+                    >
+                      <Printer className="w-3.5 h-3.5" /> A4 DC
+                    </Link>
+                  </td>
                 </tr>
               );
             })}
             {issues.length === 0 && (
-              <tr><td colSpan={5} className="py-8 text-center text-slate-500">No store issues or returns posted yet.</td></tr>
+              <tr><td colSpan={6} className="py-8 text-center text-slate-500">No store issues or returns posted yet.</td></tr>
             )}
           </tbody>
         </table>

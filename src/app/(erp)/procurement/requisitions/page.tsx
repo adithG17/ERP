@@ -38,7 +38,7 @@ export default function RequisitionsPage() {
     orderId: 0,
     isSpecialReq: false,
     remarks: "",
-    items: [{ accessoryId: 0, fabricId: 0, yarnCountId: 0, itemDescription: "", uomId: 0, reqQty: "0" }],
+    items: [{ accessoryId: 0, fabricId: 0, yarnCountId: 0, itemDescription: "", uomId: 0, reqQty: "" }],
   });
 
   async function reload() {
@@ -147,33 +147,51 @@ export default function RequisitionsPage() {
           <div className="space-y-2">
             <div className="flex justify-between items-center">
               <span className="text-xs font-semibold text-slate-700">Requested Items</span>
-              <button type="button" onClick={() => setForm({ ...form, items: [...form.items, { accessoryId: 0, fabricId: 0, yarnCountId: 0, itemDescription: "", uomId: 0, reqQty: "0" }] })} className="text-xs font-medium text-blue-700">+ Add Row</button>
+              <button type="button" onClick={() => setForm({ ...form, items: [...form.items, { accessoryId: 0, fabricId: 0, yarnCountId: 0, itemDescription: "", uomId: 0, reqQty: "" }] })} className="text-xs font-medium text-blue-700">+ Add Row</button>
             </div>
             {form.items.map((item, idx) => (
               <div key={idx} className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 {form.reqDomain === "ACCESSORY" ? (
-                  <select value={item.accessoryId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, accessoryId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
-                    <option value={0}>Accessory...</option>
-                    {accessories.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                  </select>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Accessory</label>
+                    <select value={item.accessoryId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, accessoryId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
+                      <option value={0}>Select Accessory...</option>
+                      {accessories.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                    </select>
+                  </div>
                 ) : form.reqDomain === "YARN_FABRIC" ? (
                   <>
-                    <select value={item.yarnCountId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, yarnCountId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
-                      <option value={0}>Yarn Count...</option>
-                      {yarnCounts.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
-                    </select>
-                    <select value={item.fabricId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, fabricId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
-                      <option value={0}>Fabric...</option>
-                      {fabrics.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-                    </select>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Yarn Count</label>
+                      <select value={item.yarnCountId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, yarnCountId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
+                        <option value={0}>Select Count...</option>
+                        {yarnCounts.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Fabric</label>
+                      <select value={item.fabricId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, fabricId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
+                        <option value={0}>Select Fabric...</option>
+                        {fabrics.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                      </select>
+                    </div>
                   </>
                 ) : null}
-                <input placeholder="Description / Spec" value={item.itemDescription} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, itemDescription: e.target.value }; setForm({ ...form, items: n }); }} className="rounded border border-slate-300 px-2 py-1.5 text-xs" />
-                <select value={item.uomId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, uomId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
-                  <option value={0}>UOM...</option>
-                  {uoms.map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}
-                </select>
-                <input type="number" step="0.001" placeholder="Req Qty" value={item.reqQty} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, reqQty: e.target.value }; setForm({ ...form, items: n }); }} className="rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Description / Spec</label>
+                  <input placeholder="e.g. 30s Combed" value={item.itemDescription} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, itemDescription: e.target.value }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">UOM</label>
+                  <select value={item.uomId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, uomId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
+                    <option value={0}>Select UOM...</option>
+                    {uoms.map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Required Qty *</label>
+                  <input type="number" step="0.001" required placeholder="e.g. 100.000" value={item.reqQty} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, reqQty: e.target.value }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                </div>
               </div>
             ))}
           </div>

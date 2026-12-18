@@ -53,11 +53,11 @@ export default function BillsPage() {
     taxTypeId: 0,
     isInterstate: false,
     partyBillNo: "",
-    deductionAmount: "0",
-    tdsPct: "2",
+    deductionAmount: "",
+    tdsPct: "",
     passImmediately: true,
     remarks: "",
-    items: [{ description: "", hsnSacCode: "998821", refDcNo: "", qty: "100", uomId: 0, rate: "28" }],
+    items: [{ description: "", hsnSacCode: "", refDcNo: "", qty: "", uomId: 0, rate: "" }],
   });
 
   async function reload() {
@@ -96,6 +96,8 @@ export default function BillsPage() {
         processId: form.processId || null,
         taxTypeId: form.taxTypeId || null,
         partyBillNo: form.partyBillNo || null,
+        deductionAmount: form.deductionAmount || "0",
+        tdsPct: form.tdsPct || "0",
         remarks: form.remarks || null,
         items: form.items.map((i) => ({
           ...i,
@@ -304,7 +306,7 @@ export default function BillsPage() {
                 onClick={() =>
                   setForm({
                     ...form,
-                    items: [...form.items, { description: "", hsnSacCode: "998821", refDcNo: "", qty: "0", uomId: 0, rate: "0" }],
+                    items: [...form.items, { description: "", hsnSacCode: "", refDcNo: "", qty: "", uomId: 0, rate: "" }],
                   })
                 }
                 className="text-xs text-blue-600 hover:underline"
@@ -314,77 +316,92 @@ export default function BillsPage() {
             </div>
             {form.items.map((item, idx) => (
               <div key={idx} className="grid grid-cols-2 sm:grid-cols-6 gap-2">
-                <input
-                  value={item.description}
-                  onChange={(e) => {
-                    const next = [...form.items];
-                    next[idx].description = e.target.value;
-                    setForm({ ...form, items: next });
-                  }}
-                  placeholder="Description *"
-                  className="sm:col-span-2 px-2 py-1.5 border border-slate-300 rounded text-xs"
-                  required
-                />
-                <input
-                  value={item.hsnSacCode}
-                  onChange={(e) => {
-                    const next = [...form.items];
-                    next[idx].hsnSacCode = e.target.value;
-                    setForm({ ...form, items: next });
-                  }}
-                  placeholder="HSN / SAC"
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                />
-                <input
-                  value={item.refDcNo}
-                  onChange={(e) => {
-                    const next = [...form.items];
-                    next[idx].refDcNo = e.target.value;
-                    setForm({ ...form, items: next });
-                  }}
-                  placeholder="Party DC Ref"
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                />
-                <div className="flex gap-1">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Description *</label>
                   <input
-                    type="number"
-                    step="0.001"
-                    value={item.qty}
+                    value={item.description}
                     onChange={(e) => {
                       const next = [...form.items];
-                      next[idx].qty = e.target.value;
+                      next[idx].description = e.target.value;
                       setForm({ ...form, items: next });
                     }}
-                    placeholder="Qty"
-                    className="w-1/2 px-2 py-1.5 border border-slate-300 rounded text-xs"
+                    placeholder="e.g. Knitting Charges"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
                     required
                   />
-                  <select
-                    value={item.uomId}
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">HSN / SAC</label>
+                  <input
+                    value={item.hsnSacCode}
                     onChange={(e) => {
                       const next = [...form.items];
-                      next[idx].uomId = Number(e.target.value);
+                      next[idx].hsnSacCode = e.target.value;
                       setForm({ ...form, items: next });
                     }}
-                    className="w-1/2 px-1 py-1.5 border border-slate-300 rounded text-xs"
-                  >
-                    <option value={0}>UOM</option>
-                    {uoms.map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}
-                  </select>
+                    placeholder="e.g. 998821"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  />
                 </div>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={item.rate}
-                  onChange={(e) => {
-                    const next = [...form.items];
-                    next[idx].rate = e.target.value;
-                    setForm({ ...form, items: next });
-                  }}
-                  placeholder="Rate (₹)"
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                  required
-                />
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Party DC Ref</label>
+                  <input
+                    value={item.refDcNo}
+                    onChange={(e) => {
+                      const next = [...form.items];
+                      next[idx].refDcNo = e.target.value;
+                      setForm({ ...form, items: next });
+                    }}
+                    placeholder="e.g. DC-408"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Bill Qty & UOM *</label>
+                  <div className="flex gap-1">
+                    <input
+                      type="number"
+                      step="0.001"
+                      value={item.qty}
+                      onChange={(e) => {
+                        const next = [...form.items];
+                        next[idx].qty = e.target.value;
+                        setForm({ ...form, items: next });
+                      }}
+                      placeholder="e.g. 500"
+                      className="w-1/2 px-2 py-1.5 border border-slate-300 rounded text-xs"
+                      required
+                    />
+                    <select
+                      value={item.uomId}
+                      onChange={(e) => {
+                        const next = [...form.items];
+                        next[idx].uomId = Number(e.target.value);
+                        setForm({ ...form, items: next });
+                      }}
+                      className="w-1/2 px-1 py-1.5 border border-slate-300 rounded text-xs"
+                    >
+                      <option value={0}>UOM</option>
+                      {uoms.map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Rate (₹) *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={item.rate}
+                    onChange={(e) => {
+                      const next = [...form.items];
+                      next[idx].rate = e.target.value;
+                      setForm({ ...form, items: next });
+                    }}
+                    placeholder="e.g. 28.00"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                    required
+                  />
+                </div>
               </div>
             ))}
           </div>

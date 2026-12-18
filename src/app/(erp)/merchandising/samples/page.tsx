@@ -357,26 +357,28 @@ export default function SamplesPage() {
                       <td className="py-1.5 pr-2">
                         <input
                           type="number"
+                          placeholder="e.g. 180"
                           value={row.finishGsm ?? ""}
                           onChange={(e) => {
                             const next = [...(editing.fabricRequirements ?? [])];
                             next[idx] = { ...row, finishGsm: e.target.value ? Number(e.target.value) : null };
                             setEditing({ ...editing, fabricRequirements: next });
                           }}
-                          className="w-16 rounded border border-slate-300 px-2 py-1"
+                          className="w-20 rounded border border-slate-300 px-2 py-1"
                         />
                       </td>
                       <td className="py-1.5 pr-2">
                         <input
                           type="number"
                           step="0.001"
+                          placeholder="e.g. 25.00"
                           value={row.reqKgs}
                           onChange={(e) => {
                             const next = [...(editing.fabricRequirements ?? [])];
                             next[idx] = { ...row, reqKgs: e.target.value };
                             setEditing({ ...editing, fabricRequirements: next });
                           }}
-                          className="w-20 rounded border border-slate-300 px-2 py-1"
+                          className="w-24 rounded border border-slate-300 px-2 py-1"
                         />
                       </td>
                       <td className="py-1.5">

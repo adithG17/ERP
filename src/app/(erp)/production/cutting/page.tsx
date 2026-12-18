@@ -59,7 +59,7 @@ export default function CuttingPage() {
     orderId: 0,
     garmentTypeId: 0,
     remarks: "",
-    items: [{ colorComboId: 0, portionId: 0, sizeId: 0, actualPcsWeightGm: "180", plannedPcs: 100 }],
+    items: [{ colorComboId: 0, portionId: 0, sizeId: 0, actualPcsWeightGm: "", plannedPcs: "" }],
   });
 
   const [prodForm, setProdForm] = useState({
@@ -72,8 +72,8 @@ export default function CuttingPage() {
     shiftId: 0,
     locationId: 0,
     remarks: "",
-    fabrics: [{ fabricId: 0, yarnCountId: 0, colorId: 0, diaId: 0, lotNo: "", usedRolls: 1, usedKgs: "25" }],
-    pcs: [{ colorComboId: 0, sizeId: 0, cutQty: 100 }],
+    fabrics: [{ fabricId: 0, yarnCountId: 0, colorId: 0, diaId: 0, lotNo: "", usedRolls: "", usedKgs: "" }],
+    pcs: [{ colorComboId: 0, sizeId: 0, cutQty: "" }],
   });
 
   async function reload() {
@@ -130,7 +130,7 @@ export default function CuttingPage() {
           colorComboId: i.colorComboId || null,
           portionId: i.portionId || null,
           sizeId: i.sizeId || null,
-          actualPcsWeightGm: i.actualPcsWeightGm,
+          actualPcsWeightGm: i.actualPcsWeightGm || "0",
           plannedPcs: Number(i.plannedPcs),
         })),
       }),
@@ -169,8 +169,8 @@ export default function CuttingPage() {
           colorId: f.colorId || null,
           diaId: f.diaId || null,
           lotNo: f.lotNo || null,
-          usedRolls: Number(f.usedRolls),
-          usedKgs: f.usedKgs,
+          usedRolls: Number(f.usedRolls || 0),
+          usedKgs: f.usedKgs || "0",
         })),
         pcs: prodForm.pcs.map((p) => ({
           colorComboId: p.colorComboId || null,
@@ -289,7 +289,7 @@ export default function CuttingPage() {
                 onClick={() =>
                   setPlanForm({
                     ...planForm,
-                    items: [...planForm.items, { colorComboId: 0, portionId: 0, sizeId: 0, actualPcsWeightGm: "180", plannedPcs: 100 }],
+                    items: [...planForm.items, { colorComboId: 0, portionId: 0, sizeId: 0, actualPcsWeightGm: "", plannedPcs: "" }],
                   })
                 }
                 className="text-xs text-blue-600 hover:underline"
@@ -299,66 +299,82 @@ export default function CuttingPage() {
             </div>
             {planForm.items.map((item, idx) => (
               <div key={idx} className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                <select
-                  value={item.colorComboId}
-                  onChange={(e) => {
-                    const items = [...planForm.items];
-                    items[idx].colorComboId = Number(e.target.value);
-                    setPlanForm({ ...planForm, items });
-                  }}
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                >
-                  <option value={0}>Combo...</option>
-                  {colorCombos.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-                <select
-                  value={item.portionId}
-                  onChange={(e) => {
-                    const items = [...planForm.items];
-                    items[idx].portionId = Number(e.target.value);
-                    setPlanForm({ ...planForm, items });
-                  }}
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                >
-                  <option value={0}>Portion...</option>
-                  {portions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-                <select
-                  value={item.sizeId}
-                  onChange={(e) => {
-                    const items = [...planForm.items];
-                    items[idx].sizeId = Number(e.target.value);
-                    setPlanForm({ ...planForm, items });
-                  }}
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                >
-                  <option value={0}>Size...</option>
-                  {sizes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-                <input
-                  type="number"
-                  step="0.001"
-                  value={item.actualPcsWeightGm}
-                  onChange={(e) => {
-                    const items = [...planForm.items];
-                    items[idx].actualPcsWeightGm = e.target.value;
-                    setPlanForm({ ...planForm, items });
-                  }}
-                  placeholder="Pc Wt (gm)"
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                />
-                <input
-                  type="number"
-                  value={item.plannedPcs}
-                  onChange={(e) => {
-                    const items = [...planForm.items];
-                    items[idx].plannedPcs = Number(e.target.value);
-                    setPlanForm({ ...planForm, items });
-                  }}
-                  placeholder="Planned Pcs"
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                  required
-                />
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Color Combo</label>
+                  <select
+                    value={item.colorComboId}
+                    onChange={(e) => {
+                      const items = [...planForm.items];
+                      items[idx].colorComboId = Number(e.target.value);
+                      setPlanForm({ ...planForm, items });
+                    }}
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  >
+                    <option value={0}>Select Combo...</option>
+                    {colorCombos.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Portion</label>
+                  <select
+                    value={item.portionId}
+                    onChange={(e) => {
+                      const items = [...planForm.items];
+                      items[idx].portionId = Number(e.target.value);
+                      setPlanForm({ ...planForm, items });
+                    }}
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  >
+                    <option value={0}>Select Portion...</option>
+                    {portions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Size</label>
+                  <select
+                    value={item.sizeId}
+                    onChange={(e) => {
+                      const items = [...planForm.items];
+                      items[idx].sizeId = Number(e.target.value);
+                      setPlanForm({ ...planForm, items });
+                    }}
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  >
+                    <option value={0}>Select Size...</option>
+                    {sizes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Pc Weight (gm)</label>
+                  <input
+                    type="number"
+                    step="0.001"
+                    value={item.actualPcsWeightGm}
+                    onChange={(e) => {
+                      const items = [...planForm.items];
+                      items[idx].actualPcsWeightGm = e.target.value;
+                      setPlanForm({ ...planForm, items });
+                    }}
+                    placeholder="e.g. 180"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Planned Pcs *</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={item.plannedPcs}
+                    onChange={(e) => {
+                      const items = [...planForm.items];
+                      items[idx].plannedPcs = e.target.value;
+                      setPlanForm({ ...planForm, items });
+                    }}
+                    placeholder="e.g. 500"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                    required
+                  />
+                </div>
               </div>
             ))}
           </div>
@@ -478,7 +494,7 @@ export default function CuttingPage() {
                 onClick={() =>
                   setProdForm({
                     ...prodForm,
-                    fabrics: [...prodForm.fabrics, { fabricId: 0, yarnCountId: 0, colorId: 0, diaId: 0, lotNo: "", usedRolls: 1, usedKgs: "0" }],
+                    fabrics: [...prodForm.fabrics, { fabricId: 0, yarnCountId: 0, colorId: 0, diaId: 0, lotNo: "", usedRolls: "", usedKgs: "" }],
                   })
                 }
                 className="text-xs text-blue-600 hover:underline"
@@ -488,88 +504,109 @@ export default function CuttingPage() {
             </div>
             {prodForm.fabrics.map((f, idx) => (
               <div key={idx} className="grid grid-cols-2 sm:grid-cols-7 gap-2">
-                <select
-                  value={f.fabricId}
-                  onChange={(e) => {
-                    const next = [...prodForm.fabrics];
-                    next[idx].fabricId = Number(e.target.value);
-                    setProdForm({ ...prodForm, fabrics: next });
-                  }}
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                >
-                  <option value={0}>Fabric...</option>
-                  {fabrics.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                </select>
-                <select
-                  value={f.yarnCountId}
-                  onChange={(e) => {
-                    const next = [...prodForm.fabrics];
-                    next[idx].yarnCountId = Number(e.target.value);
-                    setProdForm({ ...prodForm, fabrics: next });
-                  }}
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                >
-                  <option value={0}>Count...</option>
-                  {yarnCounts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                </select>
-                <select
-                  value={f.colorId}
-                  onChange={(e) => {
-                    const next = [...prodForm.fabrics];
-                    next[idx].colorId = Number(e.target.value);
-                    setProdForm({ ...prodForm, fabrics: next });
-                  }}
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                >
-                  <option value={0}>Color...</option>
-                  {colors.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                </select>
-                <select
-                  value={f.diaId}
-                  onChange={(e) => {
-                    const next = [...prodForm.fabrics];
-                    next[idx].diaId = Number(e.target.value);
-                    setProdForm({ ...prodForm, fabrics: next });
-                  }}
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                >
-                  <option value={0}>Dia...</option>
-                  {dias.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                </select>
-                <input
-                  value={f.lotNo}
-                  onChange={(e) => {
-                    const next = [...prodForm.fabrics];
-                    next[idx].lotNo = e.target.value;
-                    setProdForm({ ...prodForm, fabrics: next });
-                  }}
-                  placeholder="Lot No"
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                />
-                <input
-                  type="number"
-                  value={f.usedRolls}
-                  onChange={(e) => {
-                    const next = [...prodForm.fabrics];
-                    next[idx].usedRolls = Number(e.target.value);
-                    setProdForm({ ...prodForm, fabrics: next });
-                  }}
-                  placeholder="Rolls"
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                />
-                <input
-                  type="number"
-                  step="0.001"
-                  value={f.usedKgs}
-                  onChange={(e) => {
-                    const next = [...prodForm.fabrics];
-                    next[idx].usedKgs = e.target.value;
-                    setProdForm({ ...prodForm, fabrics: next });
-                  }}
-                  placeholder="Used Kgs"
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                  required
-                />
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Fabric</label>
+                  <select
+                    value={f.fabricId}
+                    onChange={(e) => {
+                      const next = [...prodForm.fabrics];
+                      next[idx].fabricId = Number(e.target.value);
+                      setProdForm({ ...prodForm, fabrics: next });
+                    }}
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  >
+                    <option value={0}>Select Fabric...</option>
+                    {fabrics.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Count</label>
+                  <select
+                    value={f.yarnCountId}
+                    onChange={(e) => {
+                      const next = [...prodForm.fabrics];
+                      next[idx].yarnCountId = Number(e.target.value);
+                      setProdForm({ ...prodForm, fabrics: next });
+                    }}
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  >
+                    <option value={0}>Select Count...</option>
+                    {yarnCounts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Color</label>
+                  <select
+                    value={f.colorId}
+                    onChange={(e) => {
+                      const next = [...prodForm.fabrics];
+                      next[idx].colorId = Number(e.target.value);
+                      setProdForm({ ...prodForm, fabrics: next });
+                    }}
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  >
+                    <option value={0}>Select Color...</option>
+                    {colors.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Dia</label>
+                  <select
+                    value={f.diaId}
+                    onChange={(e) => {
+                      const next = [...prodForm.fabrics];
+                      next[idx].diaId = Number(e.target.value);
+                      setProdForm({ ...prodForm, fabrics: next });
+                    }}
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  >
+                    <option value={0}>Select Dia...</option>
+                    {dias.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Lot No</label>
+                  <input
+                    value={f.lotNo}
+                    onChange={(e) => {
+                      const next = [...prodForm.fabrics];
+                      next[idx].lotNo = e.target.value;
+                      setProdForm({ ...prodForm, fabrics: next });
+                    }}
+                    placeholder="e.g. LOT-12"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Used Rolls</label>
+                  <input
+                    type="number"
+                    value={f.usedRolls}
+                    onChange={(e) => {
+                      const next = [...prodForm.fabrics];
+                      next[idx].usedRolls = e.target.value;
+                      setProdForm({ ...prodForm, fabrics: next });
+                    }}
+                    placeholder="e.g. 2"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Used Kgs *</label>
+                  <input
+                    type="number"
+                    step="0.001"
+                    value={f.usedKgs}
+                    onChange={(e) => {
+                      const next = [...prodForm.fabrics];
+                      next[idx].usedKgs = e.target.value;
+                      setProdForm({ ...prodForm, fabrics: next });
+                    }}
+                    placeholder="e.g. 42.500"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                    required
+                  />
+                </div>
               </div>
             ))}
           </div>
@@ -582,7 +619,7 @@ export default function CuttingPage() {
                 onClick={() =>
                   setProdForm({
                     ...prodForm,
-                    pcs: [...prodForm.pcs, { colorComboId: 0, sizeId: 0, cutQty: 0 }],
+                    pcs: [...prodForm.pcs, { colorComboId: 0, sizeId: 0, cutQty: "" }],
                   })
                 }
                 className="text-xs text-blue-600 hover:underline"
@@ -592,42 +629,52 @@ export default function CuttingPage() {
             </div>
             {prodForm.pcs.map((p, idx) => (
               <div key={idx} className="grid grid-cols-3 gap-2">
-                <select
-                  value={p.colorComboId}
-                  onChange={(e) => {
-                    const next = [...prodForm.pcs];
-                    next[idx].colorComboId = Number(e.target.value);
-                    setProdForm({ ...prodForm, pcs: next });
-                  }}
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                >
-                  <option value={0}>Combo...</option>
-                  {colorCombos.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-                <select
-                  value={p.sizeId}
-                  onChange={(e) => {
-                    const next = [...prodForm.pcs];
-                    next[idx].sizeId = Number(e.target.value);
-                    setProdForm({ ...prodForm, pcs: next });
-                  }}
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                >
-                  <option value={0}>Size...</option>
-                  {sizes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-                <input
-                  type="number"
-                  value={p.cutQty}
-                  onChange={(e) => {
-                    const next = [...prodForm.pcs];
-                    next[idx].cutQty = Number(e.target.value);
-                    setProdForm({ ...prodForm, pcs: next });
-                  }}
-                  placeholder="Cut Pcs"
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                  required
-                />
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Color Combo</label>
+                  <select
+                    value={p.colorComboId}
+                    onChange={(e) => {
+                      const next = [...prodForm.pcs];
+                      next[idx].colorComboId = Number(e.target.value);
+                      setProdForm({ ...prodForm, pcs: next });
+                    }}
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  >
+                    <option value={0}>Select Combo...</option>
+                    {colorCombos.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Size</label>
+                  <select
+                    value={p.sizeId}
+                    onChange={(e) => {
+                      const next = [...prodForm.pcs];
+                      next[idx].sizeId = Number(e.target.value);
+                      setProdForm({ ...prodForm, pcs: next });
+                    }}
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  >
+                    <option value={0}>Select Size...</option>
+                    {sizes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Cut Pcs *</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={p.cutQty}
+                    onChange={(e) => {
+                      const next = [...prodForm.pcs];
+                      next[idx].cutQty = e.target.value;
+                      setProdForm({ ...prodForm, pcs: next });
+                    }}
+                    placeholder="e.g. 200"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                    required
+                  />
+                </div>
               </div>
             ))}
           </div>

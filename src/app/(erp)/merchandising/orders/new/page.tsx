@@ -33,10 +33,10 @@ export default function NewOrderPage() {
     orderType: "CONFIRMED",
     classification: "EXPORT",
     deliveryTerms: "FOB",
-    prodExcessPct: "5",
+    prodExcessPct: "",
     cuffCollarExcessPct: "0",
     cmtLossPct: "0",
-    saleRate: "0",
+    saleRate: "",
     currencyId: 0,
     conversionRate: "1",
     remarks: "",
@@ -81,6 +81,8 @@ export default function NewOrderPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
+          saleRate: form.saleRate || "0",
+          prodExcessPct: form.prodExcessPct || "0",
           merchandiserId: form.merchandiserId || null,
           styleId: form.styleId || null,
           currencyId: form.currencyId || null,
@@ -261,6 +263,7 @@ export default function NewOrderPage() {
             <input
               type="number"
               step="0.01"
+              placeholder="e.g. 4.50"
               value={form.saleRate}
               onChange={(e) => setForm({ ...form, saleRate: e.target.value })}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -271,6 +274,7 @@ export default function NewOrderPage() {
             <input
               type="number"
               step="0.01"
+              placeholder="e.g. 5"
               value={form.prodExcessPct}
               onChange={(e) => setForm({ ...form, prodExcessPct: e.target.value })}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"

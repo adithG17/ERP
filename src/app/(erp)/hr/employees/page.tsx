@@ -40,12 +40,12 @@ export default function EmployeesPage() {
     fullName: "",
     empCategory: "WORKER",
     department: "STITCHING",
-    designation: "Tailor",
+    designation: "",
     shiftId: 0,
     productionLineId: 0,
     wageType: "SHIFT_DAILY",
-    basicRate: "550",
-    hraAmount: "0",
+    basicRate: "",
+    hraAmount: "",
     pfNumber: "",
     esiNumber: "",
   });
@@ -80,6 +80,8 @@ export default function EmployeesPage() {
         tokenNo: form.tokenNo || null,
         shiftId: form.shiftId || null,
         productionLineId: form.productionLineId || null,
+        basicRate: form.basicRate || "0",
+        hraAmount: form.hraAmount || "0",
         pfNumber: form.pfNumber || null,
         esiNumber: form.esiNumber || null,
       }),
@@ -133,109 +135,148 @@ export default function EmployeesPage() {
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-            <input
-              value={form.empCode}
-              onChange={(e) => setForm({ ...form, empCode: e.target.value })}
-              placeholder="Emp Code (e.g. EMP-001) *"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              required
-            />
-            <input
-              value={form.tokenNo}
-              onChange={(e) => setForm({ ...form, tokenNo: e.target.value })}
-              placeholder="Token No (e.g. T-001)"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <input
-              value={form.fullName}
-              onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-              placeholder="Full Name *"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              required
-            />
-            <select
-              value={form.empCategory}
-              onChange={(e) => setForm({ ...form, empCategory: e.target.value })}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            >
-              <option value="WORKER">WORKER (Weekly Wages)</option>
-              <option value="STAFF">STAFF (Monthly Salary)</option>
-            </select>
-            <select
-              value={form.department}
-              onChange={(e) => setForm({ ...form, department: e.target.value })}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            >
-              <option value="CUTTING">CUTTING</option>
-              <option value="STITCHING">STITCHING</option>
-              <option value="CHECKING">CHECKING</option>
-              <option value="PACKING">PACKING</option>
-              <option value="STORES">STORES</option>
-              <option value="MERCHANDISING">MERCHANDISING</option>
-              <option value="ACCOUNTS">ACCOUNTS</option>
-              <option value="ADMIN">ADMIN</option>
-            </select>
-            <input
-              value={form.designation}
-              onChange={(e) => setForm({ ...form, designation: e.target.value })}
-              placeholder="Designation *"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              required
-            />
-            <select
-              value={form.wageType}
-              onChange={(e) => setForm({ ...form, wageType: e.target.value })}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            >
-              <option value="SHIFT_DAILY">SHIFT_DAILY</option>
-              <option value="PIECE_RATE">PIECE_RATE</option>
-              <option value="MONTHLY">MONTHLY</option>
-            </select>
-            <input
-              type="number"
-              step="0.01"
-              value={form.basicRate}
-              onChange={(e) => setForm({ ...form, basicRate: e.target.value })}
-              placeholder="Rate / Basic Salary (₹)"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              required
-            />
-            <input
-              type="number"
-              step="0.01"
-              value={form.hraAmount}
-              onChange={(e) => setForm({ ...form, hraAmount: e.target.value })}
-              placeholder="HRA / Allowance (₹)"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <select
-              value={form.shiftId}
-              onChange={(e) => setForm({ ...form, shiftId: Number(e.target.value) })}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            >
-              <option value={0}>Default Shift</option>
-              {shifts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-            <select
-              value={form.productionLineId}
-              onChange={(e) => setForm({ ...form, productionLineId: Number(e.target.value) })}
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            >
-              <option value={0}>No Line</option>
-              {lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
-            <input
-              value={form.pfNumber}
-              onChange={(e) => setForm({ ...form, pfNumber: e.target.value })}
-              placeholder="PF / UAN No"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <input
-              value={form.esiNumber}
-              onChange={(e) => setForm({ ...form, esiNumber: e.target.value })}
-              placeholder="ESI No"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Emp Code *</label>
+              <input
+                value={form.empCode}
+                onChange={(e) => setForm({ ...form, empCode: e.target.value })}
+                placeholder="e.g. EMP-001"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Token No</label>
+              <input
+                value={form.tokenNo}
+                onChange={(e) => setForm({ ...form, tokenNo: e.target.value })}
+                placeholder="e.g. T-001"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Full Name *</label>
+              <input
+                value={form.fullName}
+                onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                placeholder="e.g. S. Velmurugan"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Category</label>
+              <select
+                value={form.empCategory}
+                onChange={(e) => setForm({ ...form, empCategory: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              >
+                <option value="WORKER">WORKER (Weekly Wages)</option>
+                <option value="STAFF">STAFF (Monthly Salary)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Department</label>
+              <select
+                value={form.department}
+                onChange={(e) => setForm({ ...form, department: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              >
+                <option value="CUTTING">CUTTING</option>
+                <option value="STITCHING">STITCHING</option>
+                <option value="CHECKING">CHECKING</option>
+                <option value="PACKING">PACKING</option>
+                <option value="STORES">STORES</option>
+                <option value="MERCHANDISING">MERCHANDISING</option>
+                <option value="ACCOUNTS">ACCOUNTS</option>
+                <option value="ADMIN">ADMIN</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Designation *</label>
+              <input
+                value={form.designation}
+                onChange={(e) => setForm({ ...form, designation: e.target.value })}
+                placeholder="e.g. Tailor / Cutter"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Wage Type</label>
+              <select
+                value={form.wageType}
+                onChange={(e) => setForm({ ...form, wageType: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              >
+                <option value="SHIFT_DAILY">SHIFT_DAILY</option>
+                <option value="PIECE_RATE">PIECE_RATE</option>
+                <option value="MONTHLY">MONTHLY</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Basic Rate / Salary (₹) *</label>
+              <input
+                type="number"
+                step="0.01"
+                value={form.basicRate}
+                onChange={(e) => setForm({ ...form, basicRate: e.target.value })}
+                placeholder="e.g. 550.00"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">HRA / Allowance (₹)</label>
+              <input
+                type="number"
+                step="0.01"
+                value={form.hraAmount}
+                onChange={(e) => setForm({ ...form, hraAmount: e.target.value })}
+                placeholder="e.g. 1500.00"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Default Shift</label>
+              <select
+                value={form.shiftId}
+                onChange={(e) => setForm({ ...form, shiftId: Number(e.target.value) })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              >
+                <option value={0}>Default Shift</option>
+                {shifts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Production Line</label>
+              <select
+                value={form.productionLineId}
+                onChange={(e) => setForm({ ...form, productionLineId: Number(e.target.value) })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              >
+                <option value={0}>No Line</option>
+                {lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">PF / UAN No</label>
+              <input
+                value={form.pfNumber}
+                onChange={(e) => setForm({ ...form, pfNumber: e.target.value })}
+                placeholder="e.g. TN-11842"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">ESI No</label>
+              <input
+                value={form.esiNumber}
+                onChange={(e) => setForm({ ...form, esiNumber: e.target.value })}
+                placeholder="e.g. 99210"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+            </div>
           </div>
           <button type="submit" className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium">
             <Save className="w-4 h-4" /> Save Employee

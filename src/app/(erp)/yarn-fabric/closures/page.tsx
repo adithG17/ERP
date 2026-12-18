@@ -42,9 +42,9 @@ export default function JobWorkClosuresPage() {
     programId: 0,
     dcId: 0,
     orderId: 0,
-    sentKgs: "0",
-    receivedKgs: "0",
-    returnedKgs: "0",
+    sentKgs: "",
+    receivedKgs: "",
+    returnedKgs: "",
     remarks: "",
   });
 
@@ -164,15 +164,15 @@ export default function JobWorkClosuresPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Sent Kgs *</label>
-              <input type="number" step="0.001" required value={form.sentKgs} onChange={(e) => setForm({ ...form, sentKgs: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
+              <input type="number" step="0.001" required placeholder="e.g. 500.000" value={form.sentKgs} onChange={(e) => setForm({ ...form, sentKgs: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Received Kgs *</label>
-              <input type="number" step="0.001" required value={form.receivedKgs} onChange={(e) => setForm({ ...form, receivedKgs: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
+              <input type="number" step="0.001" required placeholder="e.g. 485.000" value={form.receivedKgs} onChange={(e) => setForm({ ...form, receivedKgs: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Returned Kgs</label>
-              <input type="number" step="0.001" value={form.returnedKgs} onChange={(e) => setForm({ ...form, returnedKgs: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
+              <input type="number" step="0.001" placeholder="e.g. 0.000" value={form.returnedKgs} onChange={(e) => setForm({ ...form, returnedKgs: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
             </div>
           </div>
 

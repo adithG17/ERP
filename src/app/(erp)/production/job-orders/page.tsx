@@ -51,11 +51,11 @@ export default function ProductionJobOrdersPage() {
     orderId: 0,
     garmentTypeId: 0,
     processId: 0,
-    ratePerPc: "25",
+    ratePerPc: "",
     paymentTerms: "15 Days After Receipt",
     deliveryTerms: "Door Delivery",
     remarks: "",
-    items: [{ colorComboId: 0, sizeId: 0, qtyPcs: 200, ratePerPc: "25" }],
+    items: [{ colorComboId: 0, sizeId: 0, qtyPcs: "", ratePerPc: "" }],
   });
 
   async function reload() {
@@ -95,11 +95,12 @@ export default function ProductionJobOrdersPage() {
         partyId: form.partyId || null,
         productionLineId: form.productionLineId || null,
         garmentTypeId: form.garmentTypeId || null,
+        ratePerPc: form.ratePerPc || "0",
         items: form.items.map((i) => ({
           colorComboId: i.colorComboId || null,
           sizeId: i.sizeId || null,
           qtyPcs: Number(i.qtyPcs),
-          ratePerPc: i.ratePerPc,
+          ratePerPc: i.ratePerPc || form.ratePerPc || "0",
         })),
       }),
     });
@@ -269,6 +270,7 @@ export default function ProductionJobOrdersPage() {
               <input
                 type="number"
                 step="0.01"
+                placeholder="e.g. 25.00"
                 value={form.ratePerPc}
                 onChange={(e) => setForm({ ...form, ratePerPc: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
@@ -284,7 +286,7 @@ export default function ProductionJobOrdersPage() {
                 onClick={() =>
                   setForm({
                     ...form,
-                    items: [...form.items, { colorComboId: 0, sizeId: 0, qtyPcs: 100, ratePerPc: form.ratePerPc }],
+                    items: [...form.items, { colorComboId: 0, sizeId: 0, qtyPcs: "", ratePerPc: form.ratePerPc }],
                   })
                 }
                 className="text-xs text-blue-600 hover:underline"
@@ -293,55 +295,68 @@ export default function ProductionJobOrdersPage() {
               </button>
             </div>
             {form.items.map((item, idx) => (
-              <div key={idx} className="grid grid-cols-4 gap-2">
-                <select
-                  value={item.colorComboId}
-                  onChange={(e) => {
-                    const next = [...form.items];
-                    next[idx].colorComboId = Number(e.target.value);
-                    setForm({ ...form, items: next });
-                  }}
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                >
-                  <option value={0}>Combo...</option>
-                  {colorCombos.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-                <select
-                  value={item.sizeId}
-                  onChange={(e) => {
-                    const next = [...form.items];
-                    next[idx].sizeId = Number(e.target.value);
-                    setForm({ ...form, items: next });
-                  }}
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                >
-                  <option value={0}>Size...</option>
-                  {sizes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
-                <input
-                  type="number"
-                  value={item.qtyPcs}
-                  onChange={(e) => {
-                    const next = [...form.items];
-                    next[idx].qtyPcs = Number(e.target.value);
-                    setForm({ ...form, items: next });
-                  }}
-                  placeholder="Qty Pcs"
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                  required
-                />
-                <input
-                  type="number"
-                  step="0.01"
-                  value={item.ratePerPc}
-                  onChange={(e) => {
-                    const next = [...form.items];
-                    next[idx].ratePerPc = e.target.value;
-                    setForm({ ...form, items: next });
-                  }}
-                  placeholder="Rate/Pc"
-                  className="px-2 py-1.5 border border-slate-300 rounded text-xs"
-                />
+              <div key={idx} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Color Combo</label>
+                  <select
+                    value={item.colorComboId}
+                    onChange={(e) => {
+                      const next = [...form.items];
+                      next[idx].colorComboId = Number(e.target.value);
+                      setForm({ ...form, items: next });
+                    }}
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  >
+                    <option value={0}>Select Combo...</option>
+                    {colorCombos.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Size</label>
+                  <select
+                    value={item.sizeId}
+                    onChange={(e) => {
+                      const next = [...form.items];
+                      next[idx].sizeId = Number(e.target.value);
+                      setForm({ ...form, items: next });
+                    }}
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  >
+                    <option value={0}>Select Size...</option>
+                    {sizes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Order Qty (Pcs) *</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={item.qtyPcs}
+                    onChange={(e) => {
+                      const next = [...form.items];
+                      next[idx].qtyPcs = e.target.value;
+                      setForm({ ...form, items: next });
+                    }}
+                    placeholder="e.g. 250"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Rate / Pc (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={item.ratePerPc}
+                    onChange={(e) => {
+                      const next = [...form.items];
+                      next[idx].ratePerPc = e.target.value;
+                      setForm({ ...form, items: next });
+                    }}
+                    placeholder="e.g. 25.00"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
+                  />
+                </div>
               </div>
             ))}
           </div>

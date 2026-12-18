@@ -57,9 +57,9 @@ export default function VouchersPage() {
     bankAccountId: 0,
     partyId: 0,
     chequeOrUtrNo: "",
-    amount: "0",
-    tdsAmount: "0",
-    debitNoteAmount: "0",
+    amount: "",
+    tdsAmount: "",
+    debitNoteAmount: "",
     narration: "",
     adjustBillId: 0,
   });
@@ -71,7 +71,7 @@ export default function VouchersPage() {
     ifscCode: "",
     branch: "",
     isCashAccount: false,
-    openingBalance: "0",
+    openingBalance: "",
   });
 
   async function reload() {
@@ -108,9 +108,9 @@ export default function VouchersPage() {
         ? [
             {
               billId: vchForm.adjustBillId,
-              adjustedAmount: vchForm.amount,
-              tdsDeducted: vchForm.tdsAmount,
-              debitAdjusted: vchForm.debitNoteAmount,
+              adjustedAmount: vchForm.amount || "0",
+              tdsDeducted: vchForm.tdsAmount || "0",
+              debitAdjusted: vchForm.debitNoteAmount || "0",
             },
           ]
         : [];
@@ -124,9 +124,9 @@ export default function VouchersPage() {
         bankAccountId: vchForm.bankAccountId || null,
         partyId: vchForm.partyId,
         chequeOrUtrNo: vchForm.chequeOrUtrNo || null,
-        amount: vchForm.amount,
-        tdsAmount: vchForm.tdsAmount,
-        debitNoteAmount: vchForm.debitNoteAmount,
+        amount: vchForm.amount || "0",
+        tdsAmount: vchForm.tdsAmount || "0",
+        debitNoteAmount: vchForm.debitNoteAmount || "0",
         narration: vchForm.narration || null,
         adjustments,
       }),
@@ -148,7 +148,10 @@ export default function VouchersPage() {
     const res = await fetch("/api/v1/accounting/banks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(bankForm),
+      body: JSON.stringify({
+        ...bankForm,
+        openingBalance: bankForm.openingBalance || "0",
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -218,41 +221,56 @@ export default function VouchersPage() {
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <input
-              value={bankForm.code}
-              onChange={(e) => setBankForm({ ...bankForm, code: e.target.value })}
-              placeholder="Code (e.g. HDFC-CA) *"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              required
-            />
-            <input
-              value={bankForm.name}
-              onChange={(e) => setBankForm({ ...bankForm, name: e.target.value })}
-              placeholder="Account Name *"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              required
-            />
-            <input
-              value={bankForm.accountNo}
-              onChange={(e) => setBankForm({ ...bankForm, accountNo: e.target.value })}
-              placeholder="Account Number"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <input
-              value={bankForm.ifscCode}
-              onChange={(e) => setBankForm({ ...bankForm, ifscCode: e.target.value })}
-              placeholder="IFSC Code"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <input
-              type="number"
-              step="0.01"
-              value={bankForm.openingBalance}
-              onChange={(e) => setBankForm({ ...bankForm, openingBalance: e.target.value })}
-              placeholder="Opening Balance"
-              className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-            />
-            <label className="flex items-center gap-2 text-sm">
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Account Code *</label>
+              <input
+                value={bankForm.code}
+                onChange={(e) => setBankForm({ ...bankForm, code: e.target.value })}
+                placeholder="e.g. HDFC-CA"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Account Name *</label>
+              <input
+                value={bankForm.name}
+                onChange={(e) => setBankForm({ ...bankForm, name: e.target.value })}
+                placeholder="e.g. HDFC Current Account"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Account Number</label>
+              <input
+                value={bankForm.accountNo}
+                onChange={(e) => setBankForm({ ...bankForm, accountNo: e.target.value })}
+                placeholder="e.g. 502000123456"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">IFSC Code</label>
+              <input
+                value={bankForm.ifscCode}
+                onChange={(e) => setBankForm({ ...bankForm, ifscCode: e.target.value })}
+                placeholder="e.g. HDFC0000123"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Opening Balance (₹)</label>
+              <input
+                type="number"
+                step="0.01"
+                value={bankForm.openingBalance}
+                onChange={(e) => setBankForm({ ...bankForm, openingBalance: e.target.value })}
+                placeholder="e.g. 50000.00"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-sm pt-5">
               <input
                 type="checkbox"
                 checked={bankForm.isCashAccount}
@@ -354,6 +372,7 @@ export default function VouchersPage() {
               <input
                 type="number"
                 step="0.01"
+                placeholder="e.g. 40100.00"
                 value={vchForm.amount}
                 onChange={(e) => setVchForm({ ...vchForm, amount: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
@@ -365,6 +384,7 @@ export default function VouchersPage() {
               <input
                 type="number"
                 step="0.01"
+                placeholder="e.g. 900.00"
                 value={vchForm.tdsAmount}
                 onChange={(e) => setVchForm({ ...vchForm, tdsAmount: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"

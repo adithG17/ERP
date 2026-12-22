@@ -41,17 +41,20 @@ yarn-error.log*
 
 # internal documentation
 /docs/
+PRODUCT.md
 
 # AI / coding agent files & directories
 AGENTS.md
 CLAUDE.md
 GEMINI.md
+skills-lock.json
 .agent/
 .agents/
 .claude/
 .cursor/
 .cursorrules
 .gemini/
+.impeccable/
 .windsurf/
 .windsurfrules
 

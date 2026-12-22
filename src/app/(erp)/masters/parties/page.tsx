@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Plus, Search, Pencil, X, Save } from "lucide-react";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface PartyRow {
   id: number;
@@ -52,11 +53,11 @@ const EMPTY_FORM: Partial<PartyRow> = {
 
 export default function PartiesMasterPage() {
   const [parties, setParties] = useState<PartyRow[]>([]);
+  const [processes, setProcesses] = useState<{ id: number; name: string; category: string }[]>([]);
   const [roleFilter, setRoleFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<Partial<PartyRow> | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const toast = useToast();
 
   async function load() {
     const q = roleFilter === "all" ? "" : `?role=${roleFilter}`;
@@ -76,11 +77,17 @@ export default function PartiesMasterPage() {
       });
   }, [roleFilter]);
 
+  useEffect(() => {
+    fetch("/api/v1/masters/bootstrap")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.processes) setProcesses(data.processes);
+      });
+  }, []);
+
   async function saveParty(e: React.FormEvent) {
     e.preventDefault();
     if (!editing) return;
-    setErr(null);
-    setMsg(null);
     const isUpdate = Boolean(editing.id);
     const res = await fetch("/api/v1/masters/parties", {
       method: isUpdate ? "PUT" : "POST",
@@ -89,10 +96,10 @@ export default function PartiesMasterPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to save party");
+      toast.error(data.error ?? "Failed to save party");
       return;
     }
-    setMsg(`${isUpdate ? "Updated" : "Added"} ${data.party.name}`);
+    toast.success(`${isUpdate ? "Updated" : "Added"} ${data.party.name}`);
     setEditing(null);
     await load();
   }
@@ -125,17 +132,6 @@ export default function PartiesMasterPage() {
           <Plus className="h-4 w-4" /> Add Party
         </button>
       </div>
-
-      {msg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
-          {err}
-        </div>
-      )}
 
       {/* Filter Pills + Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -212,6 +208,36 @@ export default function PartiesMasterPage() {
               </label>
             ))}
           </div>
+
+          {editing.isJobWorker && processes.length > 0 && (
+            <div className="bg-slate-50 rounded-lg p-3 space-y-2">
+              <div className="text-xs font-semibold text-slate-600">
+                Job-Work Processes (leave unchecked to allow all job-work processes)
+              </div>
+              <div className="flex flex-wrap gap-3">
+                {processes.map((pr) => {
+                  const selected = (editing.processIds ?? []).includes(pr.id);
+                  return (
+                    <label key={pr.id} className="flex items-center gap-1.5 text-xs text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={(e) => {
+                          const curr = editing.processIds ?? [];
+                          const next = e.target.checked
+                            ? [...curr, pr.id]
+                            : curr.filter((id) => id !== pr.id);
+                          setEditing({ ...editing, processIds: next });
+                        }}
+                        className="h-3.5 w-3.5 rounded"
+                      />
+                      {pr.name}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>

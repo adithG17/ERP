@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { Plus, Search, Check, X } from "lucide-react";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
+import { sanitizeNumericInput } from "@/lib/utils";
 
 export interface FieldSpec {
   key: string;
@@ -30,8 +33,7 @@ export function CatalogManager({ title, subtitle, catalogs }: CatalogManagerProp
   const [search, setSearch] = useState("");
   const [formState, setFormState] = useState<Record<string, unknown>>({});
   const [loading, setLoading] = useState(true);
-  const [err, setErr] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const toast = useToast();
 
   const activeDef = catalogs.find((c) => c.key === activeKey) ?? catalogs[0];
 
@@ -45,7 +47,6 @@ export function CatalogManager({ title, subtitle, catalogs }: CatalogManagerProp
 
   async function load(key: string) {
     setLoading(true);
-    setErr(null);
     const res = await fetch(`/api/v1/masters/catalog/${key}`);
     if (res.ok) {
       const data = await res.json();
@@ -70,8 +71,6 @@ export function CatalogManager({ title, subtitle, catalogs }: CatalogManagerProp
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const payload: Record<string, unknown> = {};
     for (const f of activeDef.fields) {
       const val = formState[f.key];
@@ -91,10 +90,10 @@ export function CatalogManager({ title, subtitle, catalogs }: CatalogManagerProp
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to create item");
+      toast.error(data.error ?? "Failed to create item");
       return;
     }
-    setMsg(`Added ${activeDef.label} entry.`);
+    toast.success(`Added ${activeDef.label} entry.`);
     resetForm(activeDef);
     await load(activeDef.key);
   }
@@ -142,17 +141,6 @@ export function CatalogManager({ title, subtitle, catalogs }: CatalogManagerProp
         ))}
       </div>
 
-      {msg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
-          {err}
-        </div>
-      )}
-
       {/* Quick Add Form */}
       <form
         onSubmit={handleCreate}
@@ -177,21 +165,14 @@ export function CatalogManager({ title, subtitle, catalogs }: CatalogManagerProp
                 <label className="block text-xs font-medium text-slate-600 mb-1">
                   {f.label}
                 </label>
-                <select
-                  required={f.required}
+                <SmartSelect
                   value={String(formState[f.key] ?? "")}
-                  onChange={(e) =>
-                    setFormState({ ...formState, [f.key]: e.target.value })
-                  }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="">Select...</option>
-                  {f.options?.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
+                  allowEmpty={!f.required}
+                  emptyOptionLabel="None"
+                  placeholder="Select..."
+                  options={(f.options ?? []).map((o) => ({ value: o.value, label: o.label }))}
+                  onChange={(val) => setFormState({ ...formState, [f.key]: String(val) })}
+                />
               </>
             ) : (
               <>
@@ -204,7 +185,13 @@ export function CatalogManager({ title, subtitle, catalogs }: CatalogManagerProp
                   required={f.required}
                   value={String(formState[f.key] ?? "")}
                   onChange={(e) =>
-                    setFormState({ ...formState, [f.key]: e.target.value })
+                    setFormState({
+                      ...formState,
+                      [f.key]:
+                        f.type === "number"
+                          ? sanitizeNumericInput(e.target.value, true)
+                          : e.target.value,
+                    })
                   }
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />

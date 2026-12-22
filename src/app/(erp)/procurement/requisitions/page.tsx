@@ -1,8 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Save, X } from "lucide-react";
-import { formatDate, formatNumber } from "@/lib/utils";
+import { Plus, Save, Trash2, X } from "lucide-react";
+import { formatDate, formatNumber, sanitizeNumericInput } from "@/lib/utils";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
+import {
+  filterFabricsForOrder,
+  orderToSmartOption,
+  type OrderOptionItem,
+} from "@/lib/orderOptions";
 
 interface Lookup {
   id: number;
@@ -23,14 +30,13 @@ interface ReqRow {
 
 export default function RequisitionsPage() {
   const [reqs, setReqs] = useState<ReqRow[]>([]);
-  const [orders, setOrders] = useState<{ id: number; orderNo: string }[]>([]);
+  const [orders, setOrders] = useState<OrderOptionItem[]>([]);
   const [accessories, setAccessories] = useState<Lookup[]>([]);
   const [fabrics, setFabrics] = useState<Lookup[]>([]);
   const [yarnCounts, setYarnCounts] = useState<Lookup[]>([]);
   const [uoms, setUoms] = useState<Lookup[]>([]);
   const [creating, setCreating] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   const [form, setForm] = useState({
     reqDate: new Date().toISOString().slice(0, 10),
@@ -65,8 +71,6 @@ export default function RequisitionsPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/procurement/requisitions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -84,13 +88,15 @@ export default function RequisitionsPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to create requisition");
+      toast.error(data.error ?? "Failed to create requisition");
       return;
     }
-    setMsg(`Created requisition ${data.requisition.reqNo}`);
+    toast.success(`Created requisition ${data.requisition.reqNo}`);
     setCreating(false);
     await reload();
   }
+
+  const orderFabrics = filterFabricsForOrder(fabrics, orders, form.orderId);
 
   return (
     <div className="space-y-5">
@@ -109,9 +115,6 @@ export default function RequisitionsPage() {
         </button>
       </div>
 
-      {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{msg}</div>}
-      {err && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{err}</div>}
-
       {creating && (
         <form onSubmit={handleSubmit} className="rounded-xl border border-blue-200 bg-white p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-200 pb-2">
@@ -121,18 +124,26 @@ export default function RequisitionsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Domain</label>
-              <select value={form.reqDomain} onChange={(e) => setForm({ ...form, reqDomain: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value="ACCESSORY">Accessory</option>
-                <option value="YARN_FABRIC">Yarn / Fabric</option>
-                <option value="GENERAL">General Store</option>
-              </select>
+              <SmartSelect
+                value={form.reqDomain}
+                allowEmpty={false}
+                options={[
+                  { value: "ACCESSORY", label: "Accessory" },
+                  { value: "YARN_FABRIC", label: "Yarn / Fabric" },
+                  { value: "GENERAL", label: "General Store" },
+                ]}
+                onChange={(val) => setForm({ ...form, reqDomain: String(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Buyer Order</label>
-              <select value={form.orderId} onChange={(e) => setForm({ ...form, orderId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value={0}>General</option>
-                {orders.map((o) => <option key={o.id} value={o.id}>{o.orderNo}</option>)}
-              </select>
+              <SmartSelect
+                value={form.orderId}
+                emptyOptionLabel="General"
+                placeholder="General"
+                options={orders.map(orderToSmartOption)}
+                onChange={(val) => setForm({ ...form, orderId: Number(val) || 0 })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Date</label>
@@ -150,30 +161,84 @@ export default function RequisitionsPage() {
               <button type="button" onClick={() => setForm({ ...form, items: [...form.items, { accessoryId: 0, fabricId: 0, yarnCountId: 0, itemDescription: "", uomId: 0, reqQty: "" }] })} className="text-xs font-medium text-blue-700">+ Add Row</button>
             </div>
             {form.items.map((item, idx) => (
-              <div key={idx} className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <div key={idx} className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2 items-end">
                 {form.reqDomain === "ACCESSORY" ? (
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Accessory</label>
-                    <select value={item.accessoryId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, accessoryId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
-                      <option value={0}>Select Accessory...</option>
-                      {accessories.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                    </select>
+                    <SmartSelect
+                      compact
+                      value={item.accessoryId}
+                      emptyOptionLabel="None"
+                      placeholder="Select Accessory..."
+                      options={accessories.map((a) => ({ value: a.id, label: a.name }))}
+                      onChange={(val) => {
+                        const n = [...form.items];
+                        n[idx] = { ...item, accessoryId: Number(val) || 0 };
+                        setForm({ ...form, items: n });
+                      }}
+                      quickAdd={{
+                        catalogType: "accessories",
+                        placeholderLabel: "accessory",
+                        onCreated: (c) => {
+                          setAccessories((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                          const n = [...form.items];
+                          n[idx] = { ...item, accessoryId: c.id };
+                          setForm({ ...form, items: n });
+                        },
+                      }}
+                    />
                   </div>
                 ) : form.reqDomain === "YARN_FABRIC" ? (
                   <>
                     <div>
                       <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Yarn Count</label>
-                      <select value={item.yarnCountId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, yarnCountId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
-                        <option value={0}>Select Count...</option>
-                        {yarnCounts.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
-                      </select>
+                      <SmartSelect
+                        compact
+                        value={item.yarnCountId}
+                        emptyOptionLabel="None"
+                        placeholder="Select Count..."
+                        options={yarnCounts.map((y) => ({ value: y.id, label: y.name }))}
+                        onChange={(val) => {
+                          const n = [...form.items];
+                          n[idx] = { ...item, yarnCountId: Number(val) || 0 };
+                          setForm({ ...form, items: n });
+                        }}
+                        quickAdd={{
+                          catalogType: "yarn_counts",
+                          placeholderLabel: "yarn count",
+                          onCreated: (c) => {
+                            setYarnCounts((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                            const n = [...form.items];
+                            n[idx] = { ...item, yarnCountId: c.id };
+                            setForm({ ...form, items: n });
+                          },
+                        }}
+                      />
                     </div>
                     <div>
                       <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Fabric</label>
-                      <select value={item.fabricId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, fabricId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
-                        <option value={0}>Select Fabric...</option>
-                        {fabrics.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-                      </select>
+                      <SmartSelect
+                        compact
+                        value={item.fabricId}
+                        emptyOptionLabel="None"
+                        placeholder="Select Fabric..."
+                        options={orderFabrics.map((f) => ({ value: f.id, label: f.name }))}
+                        onChange={(val) => {
+                          const n = [...form.items];
+                          n[idx] = { ...item, fabricId: Number(val) || 0 };
+                          setForm({ ...form, items: n });
+                        }}
+                        quickAdd={{
+                          catalogType: "fabrics",
+                          placeholderLabel: "fabric",
+                          onCreated: (c) => {
+                            setFabrics((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                            const n = [...form.items];
+                            n[idx] = { ...item, fabricId: c.id };
+                            setForm({ ...form, items: n });
+                          },
+                        }}
+                      />
                     </div>
                   </>
                 ) : null}
@@ -183,14 +248,32 @@ export default function RequisitionsPage() {
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">UOM</label>
-                  <select value={item.uomId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, uomId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
-                    <option value={0}>Select UOM...</option>
-                    {uoms.map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}
-                  </select>
+                  <SmartSelect
+                    compact
+                    value={item.uomId}
+                    emptyOptionLabel="None"
+                    placeholder="Select UOM..."
+                    options={uoms.map((u) => ({ value: u.id, label: u.code || u.name }))}
+                    onChange={(val) => {
+                      const n = [...form.items];
+                      n[idx] = { ...item, uomId: Number(val) || 0 };
+                      setForm({ ...form, items: n });
+                    }}
+                  />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Required Qty *</label>
-                  <input type="number" step="0.001" required placeholder="e.g. 100.000" value={item.reqQty} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, reqQty: e.target.value }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                <div className="flex items-end gap-1.5">
+                  <div className="flex-1">
+                    <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Required Qty *</label>
+                    <input type="number" step="0.001" required placeholder="e.g. 100.000" value={item.reqQty} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, reqQty: sanitizeNumericInput(e.target.value, true) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                  </div>
+                  <button
+                    type="button"
+                    title="Delete Line"
+                    onClick={() => setForm({ ...form, items: form.items.filter((_, i) => i !== idx) })}
+                    className="text-slate-400 hover:text-red-600 cursor-pointer p-1.5"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
               </div>
             ))}

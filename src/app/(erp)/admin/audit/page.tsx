@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Search, Download } from "lucide-react";
 import { downloadExcelSheet } from "@/core/printing/exportExcel";
+import { SmartSelect } from "@/components/ui/SmartSelect";
 
 interface AuditRow {
   id: number;
@@ -85,20 +86,25 @@ export default function AuditTrailPage() {
             className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm"
           />
         </div>
-        <select
-          value={actionFilter}
-          onChange={(e) => setActionFilter(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-        >
-          <option value="">All Actions</option>
-          {["LOGIN", "CREATE", "UPDATE", "DELETE", "APPROVE", "REJECT", "PRINT", "BACKUP", "YEAR_ROLLOVER"].map(
-            (a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            )
-          )}
-        </select>
+        <div className="w-48">
+          <SmartSelect
+            value={actionFilter}
+            placeholder="All Actions"
+            emptyOptionLabel="All Actions"
+            options={[
+              "LOGIN",
+              "CREATE",
+              "UPDATE",
+              "DELETE",
+              "APPROVE",
+              "REJECT",
+              "PRINT",
+              "BACKUP",
+              "YEAR_ROLLOVER",
+            ].map((a) => ({ value: a, label: a }))}
+            onChange={(val) => setActionFilter(String(val))}
+          />
+        </div>
         <button
           onClick={load}
           className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white cursor-pointer"

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Plus, Save, Shield, UserPlus } from "lucide-react";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface RolePerm {
   moduleCode: string;
@@ -70,8 +72,7 @@ export default function UsersRbacPage() {
   const [roles, setRoles] = useState<RoleRow[]>([]);
   const [selectedRoleId, setSelectedRoleId] = useState<number | null>(null);
   const [matrix, setMatrix] = useState<RolePerm[]>([]);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   const [newUser, setNewUser] = useState({
     username: "",
@@ -134,8 +135,6 @@ export default function UsersRbacPage() {
 
   async function handleCreateUser(e: React.FormEvent) {
     e.preventDefault();
-    setMsg(null);
-    setErr(null);
     const res = await fetch("/api/v1/admin/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -149,10 +148,10 @@ export default function UsersRbacPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to create user");
+      toast.error(data.error ?? "Failed to create user");
       return;
     }
-    setMsg(`Created user ${data.user.username}`);
+    toast.success(`Created user ${data.user.username}`);
     setNewUser({ username: "", fullName: "", email: "", password: "", roleId: 0 });
     await load();
   }
@@ -164,15 +163,15 @@ export default function UsersRbacPage() {
       body: JSON.stringify({ id: u.id, isActive: !u.isActive }),
     });
     if (res.ok) {
-      setMsg(`Updated status for ${u.username}`);
+      toast.success(`Updated status for ${u.username}`);
       await load();
+    } else {
+      toast.error(`Failed to update status for ${u.username}`);
     }
   }
 
   async function saveRoleMatrix() {
     if (!selectedRoleId) return;
-    setMsg(null);
-    setErr(null);
     const res = await fetch("/api/v1/admin/roles", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -180,10 +179,10 @@ export default function UsersRbacPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to save permissions");
+      toast.error(data.error ?? "Failed to save permissions");
       return;
     }
-    setMsg("Saved role permissions.");
+    toast.success("Saved role permissions.");
     await load();
   }
 
@@ -195,17 +194,6 @@ export default function UsersRbacPage() {
           Manage login accounts and screen/action permissions (`view`, `create`, `edit`, `delete`, `approve`, `print`).
         </p>
       </div>
-
-      {msg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
-          {err}
-        </div>
-      )}
 
       {/* Create User */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
@@ -236,18 +224,13 @@ export default function UsersRbacPage() {
             onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           />
-          <select
+          <SmartSelect
             value={newUser.roleId}
-            onChange={(e) => setNewUser({ ...newUser, roleId: Number(e.target.value) })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          >
-            <option value={0}>Select Role...</option>
-            {roles.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
+            emptyOptionLabel="None"
+            placeholder="Select Role..."
+            options={roles.map((r) => ({ value: r.id, label: r.name }))}
+            onChange={(val) => setNewUser({ ...newUser, roleId: Number(val) || 0 })}
+          />
           <button
             type="submit"
             className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 cursor-pointer"
@@ -329,20 +312,18 @@ export default function UsersRbacPage() {
             <h2 className="text-base font-semibold text-slate-900">Role Permissions Matrix</h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={selectedRoleId ?? ""}
-              onChange={(e) => {
-                const role = roles.find((r) => r.id === Number(e.target.value));
-                if (role) selectRole(role);
-              }}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-            >
-              {roles.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name} ({r.code})
-                </option>
-              ))}
-            </select>
+            <div className="w-56">
+              <SmartSelect
+                compact
+                allowEmpty={false}
+                value={selectedRoleId ?? ""}
+                options={roles.map((r) => ({ value: r.id, label: `${r.name} (${r.code})` }))}
+                onChange={(val) => {
+                  const role = roles.find((r) => r.id === Number(val));
+                  if (role) selectRole(role);
+                }}
+              />
+            </div>
             <button
               onClick={saveRoleMatrix}
               className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"

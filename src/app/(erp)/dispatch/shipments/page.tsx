@@ -2,8 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Printer, RotateCcw, Save, Truck, X } from "lucide-react";
-import { formatDate, formatNumber } from "@/lib/utils";
+import { Printer, RotateCcw, Save, Trash2, Truck, X } from "lucide-react";
+import { formatDate, formatNumber, sanitizeNumericInput } from "@/lib/utils";
+import { filterPartiesByRole, type PartyLookup } from "@/lib/masterFilters";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
+import { orderToSmartOption, type OrderOptionItem } from "@/lib/orderOptions";
 
 interface Lookup {
   id: number;
@@ -41,8 +45,8 @@ export default function ShipmentsPage() {
   const [shipments, setShipments] = useState<ShipmentRow[]>([]);
   const [returns, setReturns] = useState<ReturnRow[]>([]);
 
-  const [orders, setOrders] = useState<{ id: number; orderNo: string }[]>([]);
-  const [parties, setParties] = useState<Lookup[]>([]);
+  const [orders, setOrders] = useState<OrderOptionItem[]>([]);
+  const [parties, setParties] = useState<PartyLookup[]>([]);
   const [countries, setCountries] = useState<Lookup[]>([]);
   const [ports, setPorts] = useState<Lookup[]>([]);
   const [colorCombos, setColorCombos] = useState<Lookup[]>([]);
@@ -50,8 +54,7 @@ export default function ShipmentsPage() {
 
   const [creatingDisp, setCreatingDisp] = useState(false);
   const [creatingRet, setCreatingRet] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   const [dispForm, setDispForm] = useState({
     dispatchDate: new Date().toISOString().slice(0, 10),
@@ -111,8 +114,6 @@ export default function ShipmentsPage() {
 
   async function handleDispSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/dispatch/shipments", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -138,18 +139,16 @@ export default function ShipmentsPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to post shipment");
+      toast.error(data.error ?? "Failed to post shipment");
       return;
     }
-    setMsg(`Shipment ${data.shipment.dispatchNo} dispatched (Packing WIP deducted)`);
+    toast.success(`Shipment ${data.shipment.dispatchNo} dispatched (Packing WIP deducted)`);
     setCreatingDisp(false);
     await reload();
   }
 
   async function handleRetSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/dispatch/shipments", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -169,10 +168,10 @@ export default function ShipmentsPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to post return");
+      toast.error(data.error ?? "Failed to post return");
       return;
     }
-    setMsg(`Shipment Return ${data.shipmentReturn.returnNo} recorded (WIP credited)`);
+    toast.success(`Shipment Return ${data.shipmentReturn.returnNo} recorded (WIP credited)`);
     setCreatingRet(false);
     await reload();
   }
@@ -210,17 +209,6 @@ export default function ShipmentsPage() {
         </div>
       </div>
 
-      {msg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-2 rounded-lg text-sm">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded-lg text-sm">
-          {err}
-        </div>
-      )}
-
       {creatingDisp && (
         <form onSubmit={handleDispSubmit} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
@@ -242,60 +230,75 @@ export default function ShipmentsPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Order *</label>
-              <select
+              <SmartSelect
                 value={dispForm.orderId}
-                onChange={(e) => setDispForm({ ...dispForm, orderId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                required
-              >
-                <option value={0}>Select Order...</option>
-                {orders.map((o) => <option key={o.id} value={o.id}>{o.orderNo}</option>)}
-              </select>
+                allowEmpty={false}
+                placeholder="Select Order..."
+                options={orders.map(orderToSmartOption)}
+                onChange={(val) => setDispForm({ ...dispForm, orderId: Number(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Buyer *</label>
-              <select
+              <SmartSelect
                 value={dispForm.buyerId}
-                onChange={(e) => setDispForm({ ...dispForm, buyerId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                required
-              >
-                <option value={0}>Select Buyer...</option>
-                {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+                allowEmpty={false}
+                placeholder="Select Buyer..."
+                options={filterPartiesByRole(parties, "BUYER").map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                }))}
+                onChange={(val) => setDispForm({ ...dispForm, buyerId: Number(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Transporter</label>
-              <select
+              <SmartSelect
                 value={dispForm.transporterId}
-                onChange={(e) => setDispForm({ ...dispForm, transporterId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Optional</option>
-                {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+                emptyOptionLabel="None"
+                placeholder="Optional"
+                options={filterPartiesByRole(parties, "TRANSPORTER").map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                }))}
+                onChange={(val) => setDispForm({ ...dispForm, transporterId: Number(val) || 0 })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Country</label>
-              <select
+              <SmartSelect
                 value={dispForm.countryId}
-                onChange={(e) => setDispForm({ ...dispForm, countryId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Optional</option>
-                {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
+                emptyOptionLabel="None"
+                placeholder="Optional"
+                options={countries.map((c) => ({ value: c.id, label: c.name }))}
+                onChange={(val) => setDispForm({ ...dispForm, countryId: Number(val) || 0 })}
+                quickAdd={{
+                  catalogType: "countries",
+                  placeholderLabel: "country",
+                  onCreated: (c) => {
+                    setCountries((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                    setDispForm((prev) => ({ ...prev, countryId: c.id }));
+                  },
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Port</label>
-              <select
+              <SmartSelect
                 value={dispForm.portId}
-                onChange={(e) => setDispForm({ ...dispForm, portId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Optional</option>
-                {ports.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+                emptyOptionLabel="None"
+                placeholder="Optional"
+                options={ports.map((p) => ({ value: p.id, label: p.name }))}
+                onChange={(val) => setDispForm({ ...dispForm, portId: Number(val) || 0 })}
+                quickAdd={{
+                  catalogType: "ports",
+                  placeholderLabel: "port",
+                  onCreated: (c) => {
+                    setPorts((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                    setDispForm((prev) => ({ ...prev, portId: c.id }));
+                  },
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Container / LR No</label>
@@ -355,36 +358,56 @@ export default function ShipmentsPage() {
               </button>
             </div>
             {dispForm.items.map((item, idx) => (
-              <div key={idx} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div key={idx} className="grid grid-cols-2 sm:grid-cols-[1.1fr_0.9fr_0.8fr_0.8fr_auto] gap-2 items-end">
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Color Combo</label>
-                  <select
+                  <SmartSelect
+                    compact
                     value={item.colorComboId}
-                    onChange={(e) => {
+                    emptyOptionLabel="None"
+                    placeholder="Select Combo..."
+                    options={colorCombos.map((c) => ({ value: c.id, label: c.name }))}
+                    onChange={(val) => {
                       const next = [...dispForm.items];
-                      next[idx].colorComboId = Number(e.target.value);
+                      next[idx].colorComboId = Number(val) || 0;
                       setDispForm({ ...dispForm, items: next });
                     }}
-                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
-                  >
-                    <option value={0}>Select Combo...</option>
-                    {colorCombos.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
+                    quickAdd={{
+                      catalogType: "color_combos",
+                      placeholderLabel: "color combo",
+                      onCreated: (c) => {
+                        setColorCombos((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                        const next = [...dispForm.items];
+                        next[idx].colorComboId = c.id;
+                        setDispForm({ ...dispForm, items: next });
+                      },
+                    }}
+                  />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Size</label>
-                  <select
+                  <SmartSelect
+                    compact
                     value={item.sizeId}
-                    onChange={(e) => {
+                    emptyOptionLabel="None"
+                    placeholder="Select Size..."
+                    options={sizes.map((s) => ({ value: s.id, label: s.name }))}
+                    onChange={(val) => {
                       const next = [...dispForm.items];
-                      next[idx].sizeId = Number(e.target.value);
+                      next[idx].sizeId = Number(val) || 0;
                       setDispForm({ ...dispForm, items: next });
                     }}
-                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
-                  >
-                    <option value={0}>Select Size...</option>
-                    {sizes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
+                    quickAdd={{
+                      catalogType: "sizes",
+                      placeholderLabel: "size",
+                      onCreated: (c) => {
+                        setSizes((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                        const next = [...dispForm.items];
+                        next[idx].sizeId = c.id;
+                        setDispForm({ ...dispForm, items: next });
+                      },
+                    }}
+                  />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Cartons</label>
@@ -394,7 +417,7 @@ export default function ShipmentsPage() {
                     value={item.cartons}
                     onChange={(e) => {
                       const next = [...dispForm.items];
-                      next[idx].cartons = e.target.value;
+                      next[idx].cartons = sanitizeNumericInput(e.target.value, false);
                       setDispForm({ ...dispForm, items: next });
                     }}
                     placeholder="e.g. 10"
@@ -409,13 +432,28 @@ export default function ShipmentsPage() {
                     value={item.pcs}
                     onChange={(e) => {
                       const next = [...dispForm.items];
-                      next[idx].pcs = e.target.value;
+                      next[idx].pcs = sanitizeNumericInput(e.target.value, false);
                       setDispForm({ ...dispForm, items: next });
                     }}
                     placeholder="e.g. 200"
                     className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
                     required
                   />
+                </div>
+                <div className="pb-1">
+                  <button
+                    type="button"
+                    title="Delete Line"
+                    onClick={() =>
+                      setDispForm({
+                        ...dispForm,
+                        items: dispForm.items.filter((_, i) => i !== idx),
+                      })
+                    }
+                    className="text-slate-400 hover:text-red-600 cursor-pointer p-1"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
               </div>
             ))}
@@ -448,26 +486,23 @@ export default function ShipmentsPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Order *</label>
-              <select
+              <SmartSelect
                 value={retForm.orderId}
-                onChange={(e) => setRetForm({ ...retForm, orderId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                required
-              >
-                <option value={0}>Select Order...</option>
-                {orders.map((o) => <option key={o.id} value={o.id}>{o.orderNo}</option>)}
-              </select>
+                allowEmpty={false}
+                placeholder="Select Order..."
+                options={orders.map(orderToSmartOption)}
+                onChange={(val) => setRetForm({ ...retForm, orderId: Number(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Original Dispatch</label>
-              <select
+              <SmartSelect
                 value={retForm.shipmentId}
-                onChange={(e) => setRetForm({ ...retForm, shipmentId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Optional</option>
-                {shipments.map((s) => <option key={s.id} value={s.id}>{s.dispatchNo}</option>)}
-              </select>
+                emptyOptionLabel="None"
+                placeholder="Optional"
+                options={shipments.map((s) => ({ value: s.id, label: s.dispatchNo }))}
+                onChange={(val) => setRetForm({ ...retForm, shipmentId: Number(val) || 0 })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Party DC No</label>

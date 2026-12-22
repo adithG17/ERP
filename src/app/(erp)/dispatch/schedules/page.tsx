@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { CalendarCheck, Plus, Save, X } from "lucide-react";
-import { formatDate } from "@/lib/utils";
+import { formatDate, sanitizeNumericInput } from "@/lib/utils";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
+import { orderToSmartOption, type OrderOptionItem } from "@/lib/orderOptions";
 
 interface Lookup {
   id: number;
@@ -25,13 +28,12 @@ interface ScheduleRow {
 
 export default function ShipmentSchedulesPage() {
   const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
-  const [orders, setOrders] = useState<{ id: number; orderNo: string }[]>([]);
+  const [orders, setOrders] = useState<OrderOptionItem[]>([]);
   const [countries, setCountries] = useState<Lookup[]>([]);
   const [ports, setPorts] = useState<Lookup[]>([]);
 
   const [creating, setCreating] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   const [form, setForm] = useState({
     orderId: 0,
@@ -65,8 +67,6 @@ export default function ShipmentSchedulesPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/dispatch/schedules", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -80,17 +80,15 @@ export default function ShipmentSchedulesPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to create shipment schedule");
+      toast.error(data.error ?? "Failed to create shipment schedule");
       return;
     }
-    setMsg(`Shipment Schedule ${data.schedule.scheduleNo} created`);
+    toast.success(`Shipment Schedule ${data.schedule.scheduleNo} created`);
     setCreating(false);
     await reload();
   }
 
   async function updateStatus(s: ScheduleRow, status: string) {
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/dispatch/schedules", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -98,10 +96,10 @@ export default function ShipmentSchedulesPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to update status");
+      toast.error(data.error ?? "Failed to update status");
       return;
     }
-    setMsg(`${s.scheduleNo} updated to ${status}`);
+    toast.success(`${s.scheduleNo} updated to ${status}`);
     await reload();
   }
 
@@ -122,17 +120,6 @@ export default function ShipmentSchedulesPage() {
         </button>
       </div>
 
-      {msg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-2 rounded-lg text-sm">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded-lg text-sm">
-          {err}
-        </div>
-      )}
-
       {creating && (
         <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
@@ -146,15 +133,13 @@ export default function ShipmentSchedulesPage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Order *</label>
-              <select
+              <SmartSelect
                 value={form.orderId}
-                onChange={(e) => setForm({ ...form, orderId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                required
-              >
-                <option value={0}>Select Order...</option>
-                {orders.map((o) => <option key={o.id} value={o.id}>{o.orderNo}</option>)}
-              </select>
+                allowEmpty={false}
+                placeholder="Select Order..."
+                options={orders.map(orderToSmartOption)}
+                onChange={(val) => setForm({ ...form, orderId: Number(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Planned Ship Date</label>
@@ -173,44 +158,61 @@ export default function ShipmentSchedulesPage() {
                 min={1}
                 placeholder="e.g. 1000"
                 value={form.plannedQty}
-                onChange={(e) => setForm({ ...form, plannedQty: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, plannedQty: sanitizeNumericInput(e.target.value, false) })
+                }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 required
               />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Destination Country</label>
-              <select
+              <SmartSelect
                 value={form.countryId}
-                onChange={(e) => setForm({ ...form, countryId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Optional</option>
-                {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
+                emptyOptionLabel="None"
+                placeholder="Optional"
+                options={countries.map((c) => ({ value: c.id, label: c.name }))}
+                onChange={(val) => setForm({ ...form, countryId: Number(val) || 0 })}
+                quickAdd={{
+                  catalogType: "countries",
+                  placeholderLabel: "country",
+                  onCreated: (c) => {
+                    setCountries((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                    setForm((prev) => ({ ...prev, countryId: c.id }));
+                  },
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Port</label>
-              <select
+              <SmartSelect
                 value={form.portId}
-                onChange={(e) => setForm({ ...form, portId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Optional</option>
-                {ports.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+                emptyOptionLabel="None"
+                placeholder="Optional"
+                options={ports.map((p) => ({ value: p.id, label: p.name }))}
+                onChange={(val) => setForm({ ...form, portId: Number(val) || 0 })}
+                quickAdd={{
+                  catalogType: "ports",
+                  placeholderLabel: "port",
+                  onCreated: (c) => {
+                    setPorts((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                    setForm((prev) => ({ ...prev, portId: c.id }));
+                  },
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Mode</label>
-              <select
+              <SmartSelect
                 value={form.mode}
-                onChange={(e) => setForm({ ...form, mode: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value="SEA">SEA</option>
-                <option value="AIR">AIR</option>
-                <option value="ROAD">ROAD</option>
-              </select>
+                allowEmpty={false}
+                options={[
+                  { value: "SEA", label: "SEA" },
+                  { value: "AIR", label: "AIR" },
+                  { value: "ROAD", label: "ROAD" },
+                ]}
+                onChange={(val) => setForm({ ...form, mode: String(val) })}
+              />
             </div>
           </div>
           <button type="submit" className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium">
@@ -243,17 +245,19 @@ export default function ShipmentSchedulesPage() {
                 <td className="px-4 py-2.5">{[s.countryName, s.portName].filter(Boolean).join(" / ") || "—"}</td>
                 <td className="px-4 py-2.5">{s.mode}</td>
                 <td className="px-4 py-2.5 text-right font-semibold">{s.plannedQty}</td>
-                <td className="px-4 py-2.5">
-                  <select
+                <td className="px-4 py-2.5 w-36">
+                  <SmartSelect
+                    compact
+                    allowEmpty={false}
                     value={s.status}
-                    onChange={(e) => updateStatus(s, e.target.value)}
-                    className="px-2 py-1 border border-slate-200 rounded text-xs bg-white"
-                  >
-                    <option value="PLANNED">PLANNED</option>
-                    <option value="READY">READY</option>
-                    <option value="SHIPPED">SHIPPED</option>
-                    <option value="DELAYED">DELAYED</option>
-                  </select>
+                    options={[
+                      { value: "PLANNED", label: "PLANNED" },
+                      { value: "READY", label: "READY" },
+                      { value: "SHIPPED", label: "SHIPPED" },
+                      { value: "DELAYED", label: "DELAYED" },
+                    ]}
+                    onChange={(val) => updateStatus(s, String(val))}
+                  />
                 </td>
               </tr>
             ))}

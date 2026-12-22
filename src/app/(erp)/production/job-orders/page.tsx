@@ -2,8 +2,17 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Printer, Save, X } from "lucide-react";
-import { formatDate, formatNumber } from "@/lib/utils";
+import { Plus, Printer, Save, Trash2, X } from "lucide-react";
+import { formatDate, formatNumber, sanitizeNumericInput } from "@/lib/utils";
+import {
+  filterPartiesByRole,
+  filterProcessesByCategory,
+  type PartyLookup,
+  type ProcessLookup,
+} from "@/lib/masterFilters";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
+import { orderToSmartOption, type OrderOptionItem } from "@/lib/orderOptions";
 
 interface Lookup {
   id: number;
@@ -29,17 +38,16 @@ interface JobOrderRow {
 
 export default function ProductionJobOrdersPage() {
   const [jobOrders, setJobOrders] = useState<JobOrderRow[]>([]);
-  const [orders, setOrders] = useState<{ id: number; orderNo: string }[]>([]);
-  const [parties, setParties] = useState<Lookup[]>([]);
+  const [orders, setOrders] = useState<OrderOptionItem[]>([]);
+  const [parties, setParties] = useState<PartyLookup[]>([]);
   const [lines, setLines] = useState<Lookup[]>([]);
-  const [processes, setProcesses] = useState<Lookup[]>([]);
+  const [processes, setProcesses] = useState<ProcessLookup[]>([]);
   const [garmentTypes, setGarmentTypes] = useState<Lookup[]>([]);
   const [colorCombos, setColorCombos] = useState<Lookup[]>([]);
   const [sizes, setSizes] = useState<Lookup[]>([]);
 
   const [creating, setCreating] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   const [form, setForm] = useState({
     jobDate: new Date().toISOString().slice(0, 10),
@@ -73,7 +81,7 @@ export default function ProductionJobOrdersPage() {
       if (bData) {
         setParties(bData.parties ?? []);
         setLines(bData.productionLines ?? []);
-        setProcesses(bData.processes ?? []);
+        setProcesses(filterProcessesByCategory(bData.processes ?? [], "GARMENT_CMT"));
         setGarmentTypes(bData.garmentTypes ?? []);
         setColorCombos(bData.colorCombos ?? []);
         setSizes(bData.sizes ?? []);
@@ -84,8 +92,6 @@ export default function ProductionJobOrdersPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/production/job-orders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -106,17 +112,15 @@ export default function ProductionJobOrdersPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to create job order");
+      toast.error(data.error ?? "Failed to create job order");
       return;
     }
-    setMsg(`Production Work Order ${data.jobOrder.jobNo} created`);
+    toast.success(`Production Work Order ${data.jobOrder.jobNo} created`);
     setCreating(false);
     await reload();
   }
 
   async function updateStatus(job: JobOrderRow, status: string) {
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/production/job-orders", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -124,10 +128,10 @@ export default function ProductionJobOrdersPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to update status");
+      toast.error(data.error ?? "Failed to update status");
       return;
     }
-    setMsg(`${job.jobNo} updated to ${status}`);
+    toast.success(`${job.jobNo} updated to ${status}`);
     await reload();
   }
 
@@ -147,17 +151,6 @@ export default function ProductionJobOrdersPage() {
           <Plus className="w-4 h-4" /> New Work Order
         </button>
       </div>
-
-      {msg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-2 rounded-lg text-sm">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded-lg text-sm">
-          {err}
-        </div>
-      )}
 
       {creating && (
         <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
@@ -181,89 +174,125 @@ export default function ProductionJobOrdersPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Job Type</label>
-              <select
+              <SmartSelect
                 value={form.jobType}
-                onChange={(e) => setForm({ ...form, jobType: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value="CUTTING">CUTTING</option>
-                <option value="STITCHING_CMT">STITCHING_CMT</option>
-                <option value="PRINTING">PRINTING</option>
-                <option value="EMBROIDERY">EMBROIDERY</option>
-                <option value="FINISHING">FINISHING</option>
-              </select>
+                allowEmpty={false}
+                options={[
+                  { value: "CUTTING", label: "CUTTING" },
+                  { value: "STITCHING_CMT", label: "STITCHING_CMT" },
+                  { value: "PRINTING", label: "PRINTING" },
+                  { value: "EMBROIDERY", label: "EMBROIDERY" },
+                  { value: "FINISHING", label: "FINISHING" },
+                ]}
+                onChange={(val) => setForm({ ...form, jobType: String(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Order *</label>
-              <select
+              <SmartSelect
                 value={form.orderId}
-                onChange={(e) => setForm({ ...form, orderId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                required
-              >
-                <option value={0}>Select Order...</option>
-                {orders.map((o) => <option key={o.id} value={o.id}>{o.orderNo}</option>)}
-              </select>
+                allowEmpty={false}
+                placeholder="Select Order..."
+                options={orders.map(orderToSmartOption)}
+                onChange={(val) => setForm({ ...form, orderId: Number(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Process *</label>
-              <select
+              <SmartSelect
                 value={form.processId}
-                onChange={(e) => setForm({ ...form, processId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                required
-              >
-                <option value={0}>Select Process...</option>
-                {processes.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+                allowEmpty={false}
+                placeholder="Select Process..."
+                options={processes.map((p) => ({ value: p.id, label: p.name }))}
+                onChange={(val) => {
+                  const nextProcessId = Number(val);
+                  const validParties = filterPartiesByRole(parties, "JOB_WORKER", nextProcessId);
+                  const partyValid = validParties.some((p) => p.id === form.partyId);
+                  setForm({
+                    ...form,
+                    processId: nextProcessId,
+                    partyId: partyValid ? form.partyId : 0,
+                  });
+                }}
+                quickAdd={{
+                  catalogType: "processes",
+                  extraPayload: { category: "GARMENT_CMT" },
+                  placeholderLabel: "process",
+                  onCreated: (c) => {
+                    setProcesses((prev) =>
+                      prev.some((x) => x.id === c.id)
+                        ? prev
+                        : [...prev, { ...c, category: "GARMENT_CMT" }]
+                    );
+                    setForm((prev) => ({ ...prev, processId: c.id }));
+                  },
+                }}
+              />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Execution Mode</label>
-              <select
+              <SmartSelect
                 value={form.isInside ? "IN" : "OUT"}
-                onChange={(e) => setForm({ ...form, isInside: e.target.value === "IN" })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value="IN">Inside Production Line</option>
-                <option value="OUT">Outside Job-Work Party</option>
-              </select>
+                allowEmpty={false}
+                options={[
+                  { value: "IN", label: "Inside Production Line" },
+                  { value: "OUT", label: "Outside Job-Work Party" },
+                ]}
+                onChange={(val) => setForm({ ...form, isInside: val === "IN" })}
+              />
             </div>
             {form.isInside ? (
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">Production Line</label>
-                <select
+                <SmartSelect
                   value={form.productionLineId}
-                  onChange={(e) => setForm({ ...form, productionLineId: Number(e.target.value) })}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                >
-                  <option value={0}>Select Line...</option>
-                  {lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-                </select>
+                  emptyOptionLabel="None"
+                  placeholder="Select Line..."
+                  options={lines.map((l) => ({ value: l.id, label: l.name }))}
+                  onChange={(val) => setForm({ ...form, productionLineId: Number(val) || 0 })}
+                  quickAdd={{
+                    catalogType: "production_lines",
+                    placeholderLabel: "line",
+                    onCreated: (c) => {
+                      setLines((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                      setForm((prev) => ({ ...prev, productionLineId: c.id }));
+                    },
+                  }}
+                />
               </div>
             ) : (
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">CMT Contractor</label>
-                <select
+                <SmartSelect
                   value={form.partyId}
-                  onChange={(e) => setForm({ ...form, partyId: Number(e.target.value) })}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                >
-                  <option value={0}>Select Party...</option>
-                  {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
+                  emptyOptionLabel="None"
+                  placeholder="Select Party..."
+                  options={filterPartiesByRole(parties, "JOB_WORKER", form.processId).map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                  }))}
+                  onChange={(val) => setForm({ ...form, partyId: Number(val) || 0 })}
+                />
               </div>
             )}
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Garment Type</label>
-              <select
+              <SmartSelect
                 value={form.garmentTypeId}
-                onChange={(e) => setForm({ ...form, garmentTypeId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Optional</option>
-                {garmentTypes.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-              </select>
+                emptyOptionLabel="None"
+                placeholder="Optional"
+                options={garmentTypes.map((g) => ({ value: g.id, label: g.name }))}
+                onChange={(val) => setForm({ ...form, garmentTypeId: Number(val) || 0 })}
+                quickAdd={{
+                  catalogType: "garment_types",
+                  placeholderLabel: "garment type",
+                  onCreated: (c) => {
+                    setGarmentTypes((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                    setForm((prev) => ({ ...prev, garmentTypeId: c.id }));
+                  },
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Default Rate/Pc (₹)</label>
@@ -272,7 +301,7 @@ export default function ProductionJobOrdersPage() {
                 step="0.01"
                 placeholder="e.g. 25.00"
                 value={form.ratePerPc}
-                onChange={(e) => setForm({ ...form, ratePerPc: e.target.value })}
+                onChange={(e) => setForm({ ...form, ratePerPc: sanitizeNumericInput(e.target.value, true) })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>
@@ -295,36 +324,56 @@ export default function ProductionJobOrdersPage() {
               </button>
             </div>
             {form.items.map((item, idx) => (
-              <div key={idx} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div key={idx} className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_0.9fr_0.9fr_auto] gap-2 items-end">
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Color Combo</label>
-                  <select
+                  <SmartSelect
+                    compact
                     value={item.colorComboId}
-                    onChange={(e) => {
+                    emptyOptionLabel="None"
+                    placeholder="Select Combo..."
+                    options={colorCombos.map((c) => ({ value: c.id, label: c.name }))}
+                    onChange={(val) => {
                       const next = [...form.items];
-                      next[idx].colorComboId = Number(e.target.value);
+                      next[idx].colorComboId = Number(val) || 0;
                       setForm({ ...form, items: next });
                     }}
-                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
-                  >
-                    <option value={0}>Select Combo...</option>
-                    {colorCombos.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
+                    quickAdd={{
+                      catalogType: "color_combos",
+                      placeholderLabel: "color combo",
+                      onCreated: (c) => {
+                        setColorCombos((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                        const next = [...form.items];
+                        next[idx].colorComboId = c.id;
+                        setForm({ ...form, items: next });
+                      },
+                    }}
+                  />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Size</label>
-                  <select
+                  <SmartSelect
+                    compact
                     value={item.sizeId}
-                    onChange={(e) => {
+                    emptyOptionLabel="None"
+                    placeholder="Select Size..."
+                    options={sizes.map((s) => ({ value: s.id, label: s.name }))}
+                    onChange={(val) => {
                       const next = [...form.items];
-                      next[idx].sizeId = Number(e.target.value);
+                      next[idx].sizeId = Number(val) || 0;
                       setForm({ ...form, items: next });
                     }}
-                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
-                  >
-                    <option value={0}>Select Size...</option>
-                    {sizes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
+                    quickAdd={{
+                      catalogType: "sizes",
+                      placeholderLabel: "size",
+                      onCreated: (c) => {
+                        setSizes((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                        const next = [...form.items];
+                        next[idx].sizeId = c.id;
+                        setForm({ ...form, items: next });
+                      },
+                    }}
+                  />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Order Qty (Pcs) *</label>
@@ -334,7 +383,7 @@ export default function ProductionJobOrdersPage() {
                     value={item.qtyPcs}
                     onChange={(e) => {
                       const next = [...form.items];
-                      next[idx].qtyPcs = e.target.value;
+                      next[idx].qtyPcs = sanitizeNumericInput(e.target.value, false);
                       setForm({ ...form, items: next });
                     }}
                     placeholder="e.g. 250"
@@ -350,12 +399,22 @@ export default function ProductionJobOrdersPage() {
                     value={item.ratePerPc}
                     onChange={(e) => {
                       const next = [...form.items];
-                      next[idx].ratePerPc = e.target.value;
+                      next[idx].ratePerPc = sanitizeNumericInput(e.target.value, true);
                       setForm({ ...form, items: next });
                     }}
                     placeholder="e.g. 25.00"
                     className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
                   />
+                </div>
+                <div className="pb-1">
+                  <button
+                    type="button"
+                    title="Delete Line"
+                    onClick={() => setForm({ ...form, items: form.items.filter((_, i) => i !== idx) })}
+                    className="text-slate-400 hover:text-red-600 cursor-pointer p-1"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
               </div>
             ))}
@@ -396,17 +455,19 @@ export default function ProductionJobOrdersPage() {
                   <td className="px-4 py-2.5">{j.processName}</td>
                   <td className="px-4 py-2.5 text-right font-semibold">{totalPcs}</td>
                   <td className="px-4 py-2.5 text-right">₹{formatNumber(j.ratePerPc, 2)}</td>
-                  <td className="px-4 py-2.5">
-                    <select
+                  <td className="px-4 py-2.5 w-36">
+                    <SmartSelect
+                      compact
+                      allowEmpty={false}
                       value={j.status}
-                      onChange={(e) => updateStatus(j, e.target.value)}
-                      className="px-2 py-1 border border-slate-200 rounded text-xs bg-white"
-                    >
-                      <option value="OPEN">OPEN</option>
-                      <option value="IN_PROGRESS">IN_PROGRESS</option>
-                      <option value="COMPLETED">COMPLETED</option>
-                      <option value="CLOSED">CLOSED</option>
-                    </select>
+                      options={[
+                        { value: "OPEN", label: "OPEN" },
+                        { value: "IN_PROGRESS", label: "IN_PROGRESS" },
+                        { value: "COMPLETED", label: "COMPLETED" },
+                        { value: "CLOSED", label: "CLOSED" },
+                      ]}
+                      onChange={(val) => updateStatus(j, String(val))}
+                    />
                   </td>
                   <td className="px-4 py-2.5 text-right">
                     <Link

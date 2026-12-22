@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { Plus, Save, Users, X } from "lucide-react";
-import { formatNumber } from "@/lib/utils";
+import { formatNumber, sanitizeNumericInput } from "@/lib/utils";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface Lookup {
   id: number;
@@ -31,8 +33,7 @@ export default function EmployeesPage() {
   const [shifts, setShifts] = useState<Lookup[]>([]);
   const [lines, setLines] = useState<Lookup[]>([]);
   const [creating, setCreating] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   const [form, setForm] = useState({
     empCode: "",
@@ -70,8 +71,6 @@ export default function EmployeesPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/hr/employees", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -88,10 +87,10 @@ export default function EmployeesPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to save employee");
+      toast.error(data.error ?? "Failed to save employee");
       return;
     }
-    setMsg(`Employee ${data.employee.empCode} registered`);
+    toast.success(`Employee ${data.employee.empCode} registered`);
     setCreating(false);
     await reload();
   }
@@ -112,17 +111,6 @@ export default function EmployeesPage() {
           <Plus className="w-4 h-4" /> Register Employee
         </button>
       </div>
-
-      {msg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-2 rounded-lg text-sm">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded-lg text-sm">
-          {err}
-        </div>
-      )}
 
       {creating && (
         <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
@@ -166,31 +154,33 @@ export default function EmployeesPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Category</label>
-              <select
+              <SmartSelect
                 value={form.empCategory}
-                onChange={(e) => setForm({ ...form, empCategory: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value="WORKER">WORKER (Weekly Wages)</option>
-                <option value="STAFF">STAFF (Monthly Salary)</option>
-              </select>
+                allowEmpty={false}
+                options={[
+                  { value: "WORKER", label: "WORKER (Weekly Wages)" },
+                  { value: "STAFF", label: "STAFF (Monthly Salary)" },
+                ]}
+                onChange={(val) => setForm({ ...form, empCategory: String(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Department</label>
-              <select
+              <SmartSelect
                 value={form.department}
-                onChange={(e) => setForm({ ...form, department: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value="CUTTING">CUTTING</option>
-                <option value="STITCHING">STITCHING</option>
-                <option value="CHECKING">CHECKING</option>
-                <option value="PACKING">PACKING</option>
-                <option value="STORES">STORES</option>
-                <option value="MERCHANDISING">MERCHANDISING</option>
-                <option value="ACCOUNTS">ACCOUNTS</option>
-                <option value="ADMIN">ADMIN</option>
-              </select>
+                allowEmpty={false}
+                options={[
+                  "CUTTING",
+                  "STITCHING",
+                  "CHECKING",
+                  "PACKING",
+                  "STORES",
+                  "MERCHANDISING",
+                  "ACCOUNTS",
+                  "ADMIN",
+                ].map((d) => ({ value: d, label: d }))}
+                onChange={(val) => setForm({ ...form, department: String(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Designation *</label>
@@ -204,15 +194,16 @@ export default function EmployeesPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Wage Type</label>
-              <select
+              <SmartSelect
                 value={form.wageType}
-                onChange={(e) => setForm({ ...form, wageType: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value="SHIFT_DAILY">SHIFT_DAILY</option>
-                <option value="PIECE_RATE">PIECE_RATE</option>
-                <option value="MONTHLY">MONTHLY</option>
-              </select>
+                allowEmpty={false}
+                options={[
+                  { value: "SHIFT_DAILY", label: "SHIFT_DAILY" },
+                  { value: "PIECE_RATE", label: "PIECE_RATE" },
+                  { value: "MONTHLY", label: "MONTHLY" },
+                ]}
+                onChange={(val) => setForm({ ...form, wageType: String(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Basic Rate / Salary (₹) *</label>
@@ -220,7 +211,9 @@ export default function EmployeesPage() {
                 type="number"
                 step="0.01"
                 value={form.basicRate}
-                onChange={(e) => setForm({ ...form, basicRate: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, basicRate: sanitizeNumericInput(e.target.value, true) })
+                }
                 placeholder="e.g. 550.00"
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 required
@@ -232,32 +225,48 @@ export default function EmployeesPage() {
                 type="number"
                 step="0.01"
                 value={form.hraAmount}
-                onChange={(e) => setForm({ ...form, hraAmount: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, hraAmount: sanitizeNumericInput(e.target.value, true) })
+                }
                 placeholder="e.g. 1500.00"
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Default Shift</label>
-              <select
+              <SmartSelect
                 value={form.shiftId}
-                onChange={(e) => setForm({ ...form, shiftId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Default Shift</option>
-                {shifts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+                emptyOptionLabel="Default Shift"
+                placeholder="Default Shift"
+                options={shifts.map((s) => ({ value: s.id, label: s.name }))}
+                onChange={(val) => setForm({ ...form, shiftId: Number(val) || 0 })}
+                quickAdd={{
+                  catalogType: "shifts",
+                  placeholderLabel: "shift",
+                  onCreated: (c) => {
+                    setShifts((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                    setForm((prev) => ({ ...prev, shiftId: c.id }));
+                  },
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Production Line</label>
-              <select
+              <SmartSelect
                 value={form.productionLineId}
-                onChange={(e) => setForm({ ...form, productionLineId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>No Line</option>
-                {lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
+                emptyOptionLabel="No Line"
+                placeholder="No Line"
+                options={lines.map((l) => ({ value: l.id, label: l.name }))}
+                onChange={(val) => setForm({ ...form, productionLineId: Number(val) || 0 })}
+                quickAdd={{
+                  catalogType: "production_lines",
+                  placeholderLabel: "line",
+                  onCreated: (c) => {
+                    setLines((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                    setForm((prev) => ({ ...prev, productionLineId: c.id }));
+                  },
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">PF / UAN No</label>

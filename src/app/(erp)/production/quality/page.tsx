@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { Plus, Save, ShieldCheck, X } from "lucide-react";
-import { formatDate } from "@/lib/utils";
+import { formatDate, sanitizeNumericInput } from "@/lib/utils";
+import { filterProcessesByCategory, type ProcessLookup } from "@/lib/masterFilters";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
+import { orderToSmartOption, type OrderOptionItem } from "@/lib/orderOptions";
 
 interface Lookup {
   id: number;
@@ -42,15 +46,14 @@ export default function QualityAndPmsPage() {
   const [inspections, setInspections] = useState<QcRow[]>([]);
   const [hourlyLogs, setHourlyLogs] = useState<HourlyRow[]>([]);
 
-  const [orders, setOrders] = useState<{ id: number; orderNo: string }[]>([]);
-  const [processes, setProcesses] = useState<Lookup[]>([]);
+  const [orders, setOrders] = useState<OrderOptionItem[]>([]);
+  const [processes, setProcesses] = useState<ProcessLookup[]>([]);
   const [lines, setLines] = useState<Lookup[]>([]);
   const [shifts, setShifts] = useState<Lookup[]>([]);
 
   const [creatingQc, setCreatingQc] = useState(false);
   const [creatingHourly, setCreatingHourly] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   const [qcForm, setQcForm] = useState({
     inspectionDate: new Date().toISOString().slice(0, 10),
@@ -101,7 +104,7 @@ export default function QualityAndPmsPage() {
         setHourlyLogs(qData.hourlyLogs);
       }
       if (bData) {
-        setProcesses(bData.processes ?? []);
+        setProcesses(filterProcessesByCategory(bData.processes ?? [], "GARMENT_CMT"));
         setLines(bData.productionLines ?? []);
         setShifts(bData.shifts ?? []);
       }
@@ -111,8 +114,6 @@ export default function QualityAndPmsPage() {
 
   async function handleQcSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/production/quality", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -131,18 +132,16 @@ export default function QualityAndPmsPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to record QC");
+      toast.error(data.error ?? "Failed to record QC");
       return;
     }
-    setMsg(`Quality Inspection ${data.inspection.inspectionNo} recorded`);
+    toast.success(`Quality Inspection ${data.inspection.inspectionNo} recorded`);
     setCreatingQc(false);
     await reload();
   }
 
   async function handleHourlySubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/production/quality", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -160,10 +159,10 @@ export default function QualityAndPmsPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to log hourly output");
+      toast.error(data.error ?? "Failed to log hourly output");
       return;
     }
-    setMsg(`Hourly output logged for slot ${data.hourlyLog.hourSlot}`);
+    toast.success(`Hourly output logged for slot ${data.hourlyLog.hourSlot}`);
     setCreatingHourly(false);
     await reload();
   }
@@ -201,17 +200,6 @@ export default function QualityAndPmsPage() {
         </div>
       </div>
 
-      {msg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-2 rounded-lg text-sm">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded-lg text-sm">
-          {err}
-        </div>
-      )}
-
       {creatingQc && (
         <form onSubmit={handleQcSubmit} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
@@ -233,61 +221,67 @@ export default function QualityAndPmsPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Type</label>
-              <select
+              <SmartSelect
                 value={qcForm.inspectionType}
-                onChange={(e) => setQcForm({ ...qcForm, inspectionType: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value="FABRIC_LAB">FABRIC_LAB</option>
-                <option value="INLINE_QC">INLINE_QC</option>
-                <option value="FINAL_AQL">FINAL_AQL</option>
-              </select>
+                allowEmpty={false}
+                options={[
+                  { value: "FABRIC_LAB", label: "FABRIC_LAB" },
+                  { value: "INLINE_QC", label: "INLINE_QC" },
+                  { value: "FINAL_AQL", label: "FINAL_AQL" },
+                ]}
+                onChange={(val) => setQcForm({ ...qcForm, inspectionType: String(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Order *</label>
-              <select
+              <SmartSelect
                 value={qcForm.orderId}
-                onChange={(e) => setQcForm({ ...qcForm, orderId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                required
-              >
-                <option value={0}>Select Order...</option>
-                {orders.map((o) => <option key={o.id} value={o.id}>{o.orderNo}</option>)}
-              </select>
+                allowEmpty={false}
+                placeholder="Select Order..."
+                options={orders.map(orderToSmartOption)}
+                onChange={(val) => setQcForm({ ...qcForm, orderId: Number(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Result</label>
-              <select
+              <SmartSelect
                 value={qcForm.result}
-                onChange={(e) => setQcForm({ ...qcForm, result: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value="PASS">PASS</option>
-                <option value="HOLD">HOLD</option>
-                <option value="FAIL">FAIL</option>
-              </select>
+                allowEmpty={false}
+                options={[
+                  { value: "PASS", label: "PASS" },
+                  { value: "HOLD", label: "HOLD" },
+                  { value: "FAIL", label: "FAIL" },
+                ]}
+                onChange={(val) => setQcForm({ ...qcForm, result: String(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Process</label>
-              <select
+              <SmartSelect
                 value={qcForm.processId}
-                onChange={(e) => setQcForm({ ...qcForm, processId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Optional</option>
-                {processes.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+                emptyOptionLabel="None"
+                placeholder="Optional"
+                options={processes.map((p) => ({ value: p.id, label: p.name }))}
+                onChange={(val) => setQcForm({ ...qcForm, processId: Number(val) || 0 })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Line</label>
-              <select
+              <SmartSelect
                 value={qcForm.productionLineId}
-                onChange={(e) => setQcForm({ ...qcForm, productionLineId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Optional</option>
-                {lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
+                emptyOptionLabel="None"
+                placeholder="Optional"
+                options={lines.map((l) => ({ value: l.id, label: l.name }))}
+                onChange={(val) => setQcForm({ ...qcForm, productionLineId: Number(val) || 0 })}
+                quickAdd={{
+                  catalogType: "production_lines",
+                  placeholderLabel: "line",
+                  onCreated: (c) => {
+                    setLines((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                    setQcForm((prev) => ({ ...prev, productionLineId: c.id }));
+                  },
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Checked Qty *</label>
@@ -296,7 +290,9 @@ export default function QualityAndPmsPage() {
                 min={1}
                 placeholder="e.g. 100"
                 value={qcForm.checkedQty}
-                onChange={(e) => setQcForm({ ...qcForm, checkedQty: e.target.value })}
+                onChange={(e) =>
+                  setQcForm({ ...qcForm, checkedQty: sanitizeNumericInput(e.target.value, false) })
+                }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 required
               />
@@ -381,38 +377,49 @@ export default function QualityAndPmsPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Line *</label>
-              <select
+              <SmartSelect
                 value={hourlyForm.productionLineId}
-                onChange={(e) => setHourlyForm({ ...hourlyForm, productionLineId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                required
-              >
-                <option value={0}>Select Line...</option>
-                {lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
+                allowEmpty={false}
+                placeholder="Select Line..."
+                options={lines.map((l) => ({ value: l.id, label: l.name }))}
+                onChange={(val) => setHourlyForm({ ...hourlyForm, productionLineId: Number(val) })}
+                quickAdd={{
+                  catalogType: "production_lines",
+                  placeholderLabel: "line",
+                  onCreated: (c) => {
+                    setLines((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                    setHourlyForm((prev) => ({ ...prev, productionLineId: c.id }));
+                  },
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Order *</label>
-              <select
+              <SmartSelect
                 value={hourlyForm.orderId}
-                onChange={(e) => setHourlyForm({ ...hourlyForm, orderId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                required
-              >
-                <option value={0}>Select Order...</option>
-                {orders.map((o) => <option key={o.id} value={o.id}>{o.orderNo}</option>)}
-              </select>
+                allowEmpty={false}
+                placeholder="Select Order..."
+                options={orders.map(orderToSmartOption)}
+                onChange={(val) => setHourlyForm({ ...hourlyForm, orderId: Number(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Shift</label>
-              <select
+              <SmartSelect
                 value={hourlyForm.shiftId}
-                onChange={(e) => setHourlyForm({ ...hourlyForm, shiftId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Optional</option>
-                {shifts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+                emptyOptionLabel="None"
+                placeholder="Optional"
+                options={shifts.map((s) => ({ value: s.id, label: s.name }))}
+                onChange={(val) => setHourlyForm({ ...hourlyForm, shiftId: Number(val) || 0 })}
+                quickAdd={{
+                  catalogType: "shifts",
+                  placeholderLabel: "shift",
+                  onCreated: (c) => {
+                    setShifts((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                    setHourlyForm((prev) => ({ ...prev, shiftId: c.id }));
+                  },
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Target Pcs *</label>
@@ -422,7 +429,12 @@ export default function QualityAndPmsPage() {
                 required
                 placeholder="e.g. 120"
                 value={hourlyForm.targetPcs}
-                onChange={(e) => setHourlyForm({ ...hourlyForm, targetPcs: e.target.value })}
+                onChange={(e) =>
+                  setHourlyForm({
+                    ...hourlyForm,
+                    targetPcs: sanitizeNumericInput(e.target.value, false),
+                  })
+                }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>
@@ -434,7 +446,12 @@ export default function QualityAndPmsPage() {
                 required
                 placeholder="e.g. 115"
                 value={hourlyForm.actualPcs}
-                onChange={(e) => setHourlyForm({ ...hourlyForm, actualPcs: e.target.value })}
+                onChange={(e) =>
+                  setHourlyForm({
+                    ...hourlyForm,
+                    actualPcs: sanitizeNumericInput(e.target.value, false),
+                  })
+                }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Save, Plus, Lock, Unlock, CheckCircle2, Loader2 } from "lucide-react";
 import { formatDate } from "@/lib/utils";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface Company {
   id: number;
@@ -53,8 +54,7 @@ export default function CompanyAdminPage() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   const [newFy, setNewFy] = useState({
     code: "",
@@ -94,8 +94,6 @@ export default function CompanyAdminPage() {
 
   async function submitAction(body: unknown, successText: string) {
     setSaving(true);
-    setMsg(null);
-    setErr(null);
     try {
       const res = await fetch("/api/v1/admin/company", {
         method: "PUT",
@@ -104,10 +102,10 @@ export default function CompanyAdminPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to save");
-      setMsg(successText);
+      toast.success(successText);
       await load();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Error");
+      toast.error(e instanceof Error ? e.message : "Error");
     } finally {
       setSaving(false);
     }
@@ -130,17 +128,6 @@ export default function CompanyAdminPage() {
           Single-company/single-unit settings, document prefixes, and financial year rollover.
         </p>
       </div>
-
-      {msg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
-          {err}
-        </div>
-      )}
 
       {/* Company Profile */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">

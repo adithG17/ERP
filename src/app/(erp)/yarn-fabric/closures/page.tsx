@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { Plus, Save, X } from "lucide-react";
-import { formatDate, formatNumber } from "@/lib/utils";
-
-interface Lookup {
-  id: number;
-  name: string;
-  isJobWorker?: boolean;
-}
+import { formatDate, formatNumber, sanitizeNumericInput } from "@/lib/utils";
+import {
+  filterPartiesByRole,
+  filterProcessesByCategory,
+  type PartyLookup,
+  type ProcessLookup,
+} from "@/lib/masterFilters";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
+import { orderToSmartOption, type OrderOptionItem } from "@/lib/orderOptions";
 
 interface ClosureRow {
   id: number;
@@ -26,14 +29,13 @@ interface ClosureRow {
 
 export default function JobWorkClosuresPage() {
   const [closures, setClosures] = useState<ClosureRow[]>([]);
-  const [parties, setParties] = useState<Lookup[]>([]);
-  const [processes, setProcesses] = useState<Lookup[]>([]);
+  const [parties, setParties] = useState<PartyLookup[]>([]);
+  const [processes, setProcesses] = useState<ProcessLookup[]>([]);
   const [programs, setPrograms] = useState<{ id: number; programNo: string }[]>([]);
   const [dcs, setDcs] = useState<{ id: number; dcNo: string }[]>([]);
-  const [orders, setOrders] = useState<{ id: number; orderNo: string }[]>([]);
+  const [orders, setOrders] = useState<OrderOptionItem[]>([]);
   const [creating, setCreating] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   const [form, setForm] = useState({
     closureDate: new Date().toISOString().slice(0, 10),
@@ -63,8 +65,8 @@ export default function JobWorkClosuresPage() {
     ]).then(([cData, bData, pData, dcData, oData]) => {
       if (cData) setClosures(cData.closures);
       if (bData) {
-        setParties(bData.parties.filter((p: Lookup) => p.isJobWorker));
-        setProcesses(bData.processes);
+        setParties(bData.parties ?? []);
+        setProcesses(filterProcessesByCategory(bData.processes ?? [], "YARN_FABRIC"));
       }
       if (pData) setPrograms(pData.programs);
       if (dcData) setDcs(dcData.dcs);
@@ -74,8 +76,6 @@ export default function JobWorkClosuresPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/yarn-fabric/closures", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -88,10 +88,10 @@ export default function JobWorkClosuresPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to close job work");
+      toast.error(data.error ?? "Failed to close job work");
       return;
     }
-    setMsg(`Closed job work ${data.closure.closureNo}`);
+    toast.success(`Closed job work ${data.closure.closureNo}`);
     setCreating(false);
     await reload();
   }
@@ -113,9 +113,6 @@ export default function JobWorkClosuresPage() {
         </button>
       </div>
 
-      {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{msg}</div>}
-      {err && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{err}</div>}
-
       {creating && (
         <form onSubmit={handleSubmit} className="rounded-xl border border-blue-200 bg-white p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-200 pb-2">
@@ -124,18 +121,49 @@ export default function JobWorkClosuresPage() {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Job Worker *</label>
-              <select required value={form.partyId} onChange={(e) => setForm({ ...form, partyId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value={0}>Select...</option>
-                {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Process *</label>
+              <SmartSelect
+                value={form.processId}
+                allowEmpty={false}
+                placeholder="Select..."
+                options={processes.map((p) => ({ value: p.id, label: p.name }))}
+                onChange={(val) => {
+                  const nextProcessId = Number(val);
+                  const validParties = filterPartiesByRole(parties, "JOB_WORKER", nextProcessId);
+                  const partyValid = validParties.some((p) => p.id === form.partyId);
+                  setForm({
+                    ...form,
+                    processId: nextProcessId,
+                    partyId: partyValid ? form.partyId : 0,
+                  });
+                }}
+                quickAdd={{
+                  catalogType: "processes",
+                  extraPayload: { category: "YARN_FABRIC" },
+                  placeholderLabel: "process",
+                  onCreated: (c) => {
+                    setProcesses((prev) =>
+                      prev.some((x) => x.id === c.id)
+                        ? prev
+                        : [...prev, { ...c, category: "YARN_FABRIC" }]
+                    );
+                    setForm((prev) => ({ ...prev, processId: c.id }));
+                  },
+                }}
+              />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Process *</label>
-              <select required value={form.processId} onChange={(e) => setForm({ ...form, processId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value={0}>Select...</option>
-                {processes.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Job Worker *</label>
+              <SmartSelect
+                value={form.partyId}
+                allowEmpty={false}
+                placeholder="Select..."
+                options={filterPartiesByRole(parties, "JOB_WORKER", form.processId).map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                }))}
+                onChange={(val) => setForm({ ...form, partyId: Number(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Date</label>
@@ -143,36 +171,45 @@ export default function JobWorkClosuresPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Program</label>
-              <select value={form.programId} onChange={(e) => setForm({ ...form, programId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value={0}>Optional...</option>
-                {programs.map((p) => <option key={p.id} value={p.id}>{p.programNo}</option>)}
-              </select>
+              <SmartSelect
+                value={form.programId}
+                emptyOptionLabel="None"
+                placeholder="Optional..."
+                options={programs.map((p) => ({ value: p.id, label: p.programNo }))}
+                onChange={(val) => setForm({ ...form, programId: Number(val) || 0 })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">DC Ref</label>
-              <select value={form.dcId} onChange={(e) => setForm({ ...form, dcId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value={0}>Optional...</option>
-                {dcs.map((d) => <option key={d.id} value={d.id}>{d.dcNo}</option>)}
-              </select>
+              <SmartSelect
+                value={form.dcId}
+                emptyOptionLabel="None"
+                placeholder="Optional..."
+                options={dcs.map((d) => ({ value: d.id, label: d.dcNo }))}
+                onChange={(val) => setForm({ ...form, dcId: Number(val) || 0 })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Order</label>
-              <select value={form.orderId} onChange={(e) => setForm({ ...form, orderId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value={0}>Optional...</option>
-                {orders.map((o) => <option key={o.id} value={o.id}>{o.orderNo}</option>)}
-              </select>
+              <SmartSelect
+                value={form.orderId}
+                emptyOptionLabel="None"
+                placeholder="Optional..."
+                options={orders.map(orderToSmartOption)}
+                onChange={(val) => setForm({ ...form, orderId: Number(val) || 0 })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Sent Kgs *</label>
-              <input type="number" step="0.001" required placeholder="e.g. 500.000" value={form.sentKgs} onChange={(e) => setForm({ ...form, sentKgs: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
+              <input type="number" step="0.001" required placeholder="e.g. 500.000" value={form.sentKgs} onChange={(e) => setForm({ ...form, sentKgs: sanitizeNumericInput(e.target.value, true) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Received Kgs *</label>
-              <input type="number" step="0.001" required placeholder="e.g. 485.000" value={form.receivedKgs} onChange={(e) => setForm({ ...form, receivedKgs: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
+              <input type="number" step="0.001" required placeholder="e.g. 485.000" value={form.receivedKgs} onChange={(e) => setForm({ ...form, receivedKgs: sanitizeNumericInput(e.target.value, true) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Returned Kgs</label>
-              <input type="number" step="0.001" placeholder="e.g. 0.000" value={form.returnedKgs} onChange={(e) => setForm({ ...form, returnedKgs: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
+              <input type="number" step="0.001" placeholder="e.g. 0.000" value={form.returnedKgs} onChange={(e) => setForm({ ...form, returnedKgs: sanitizeNumericInput(e.target.value, true) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
             </div>
           </div>
 

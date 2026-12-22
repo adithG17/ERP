@@ -1,16 +1,41 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Save, X, Printer } from "lucide-react";
+import { Plus, Save, Trash2, X, Printer } from "lucide-react";
 import Link from "next/link";
-import { formatDate, formatNumber } from "@/lib/utils";
+import { formatDate, formatNumber, sanitizeNumericInput } from "@/lib/utils";
+import { filterGrnParties, type PartyLookup } from "@/lib/masterFilters";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
+import {
+  filterFabricsForOrder,
+  orderToSmartOption,
+  type OrderOptionItem,
+} from "@/lib/orderOptions";
 
 interface Lookup {
   id: number;
   name: string;
-  isYarnFabSupplier?: boolean;
-  isAccSupplier?: boolean;
-  isJobWorker?: boolean;
+}
+
+interface PoOptionItem {
+  id: number;
+  poNo: string;
+  poDomain: string;
+  supplierId: number;
+  supplierName: string | null;
+  orderId: number | null;
+  items: {
+    yarnCountId: number | null;
+    fabricId: number | null;
+    accessoryId: number | null;
+    colorId: number | null;
+    lotNo: string | null;
+    itemDescription: string | null;
+    bagsOrRolls: number;
+    poQty: string;
+    rate: string;
+  }[];
 }
 
 interface GrnRow {
@@ -27,18 +52,17 @@ interface GrnRow {
 
 export default function GrnsPage() {
   const [grns, setGrns] = useState<GrnRow[]>([]);
-  const [parties, setParties] = useState<Lookup[]>([]);
-  const [pos, setPos] = useState<{ id: number; poNo: string }[]>([]);
+  const [parties, setParties] = useState<PartyLookup[]>([]);
+  const [pos, setPos] = useState<PoOptionItem[]>([]);
   const [dcs, setDcs] = useState<{ id: number; dcNo: string }[]>([]);
-  const [orders, setOrders] = useState<{ id: number; orderNo: string }[]>([]);
+  const [orders, setOrders] = useState<OrderOptionItem[]>([]);
   const [locations, setLocations] = useState<Lookup[]>([]);
   const [yarnCounts, setYarnCounts] = useState<Lookup[]>([]);
   const [fabrics, setFabrics] = useState<Lookup[]>([]);
   const [accessories, setAccessories] = useState<Lookup[]>([]);
   const [colors, setColors] = useState<Lookup[]>([]);
   const [creating, setCreating] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   const [form, setForm] = useState({
     grnDate: new Date().toISOString().slice(0, 10),
@@ -82,7 +106,7 @@ export default function GrnsPage() {
     ]).then(([gData, bData, poData, dcData, oData]) => {
       if (gData) setGrns(gData.grns);
       if (bData) {
-        setParties(bData.parties.filter((p: Lookup) => p.isYarnFabSupplier || p.isAccSupplier || p.isJobWorker));
+        setParties(bData.parties ?? []);
         setLocations(bData.locations ?? []);
         setYarnCounts(bData.yarnCounts);
         setFabrics(bData.fabrics);
@@ -97,8 +121,6 @@ export default function GrnsPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/procurement/grns", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -122,13 +144,62 @@ export default function GrnsPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to post GRN");
+      toast.error(data.error ?? "Failed to post GRN");
       return;
     }
-    setMsg(`Posted GRN ${data.grn.grnNo} to Stock Ledger.`);
+    toast.success(`Posted GRN ${data.grn.grnNo} to Stock Ledger.`);
     setCreating(false);
     await reload();
   }
+
+  function handlePoSelect(nextPoId: number) {
+    if (!nextPoId) {
+      setForm((prev) => ({ ...prev, poId: 0 }));
+      return;
+    }
+    const po = pos.find((p) => p.id === nextPoId);
+    if (!po) {
+      setForm((prev) => ({ ...prev, poId: nextPoId }));
+      return;
+    }
+    let nextDomain = form.stockDomain;
+    if (po.poDomain === "ACCESSORY") nextDomain = "ACCESSORY";
+    else if (po.poDomain === "GENERAL") nextDomain = "GENERAL";
+    else if (po.poDomain === "YARN_FABRIC") {
+      const hasFabric = po.items.some((it) => Boolean(it.fabricId) && !it.yarnCountId);
+      nextDomain = hasFabric ? "GREY_FABRIC" : "YARN";
+    }
+
+    const mappedItems =
+      po.items.length > 0
+        ? po.items.map((it) => ({
+            yarnCountId: it.yarnCountId ?? 0,
+            fabricId: it.fabricId ?? 0,
+            accessoryId: it.accessoryId ?? 0,
+            colorId: it.colorId ?? 0,
+            lotNo: it.lotNo ?? "",
+            itemDescription: it.itemDescription ?? "",
+            bagsOrRolls: it.bagsOrRolls ? String(it.bagsOrRolls) : "",
+            docQty: it.poQty ? String(it.poQty) : "",
+            physicalQty: it.poQty ? String(it.poQty) : "",
+            rate: it.rate ? String(it.rate) : "",
+          }))
+        : form.items;
+
+    setForm((prev) => ({
+      ...prev,
+      poId: po.id,
+      dcId: 0,
+      grnType: "PURCHASE_GRN",
+      partyId: po.supplierId || prev.partyId,
+      orderId: po.orderId ?? prev.orderId,
+      stockDomain: nextDomain,
+      items: mappedItems,
+    }));
+    toast.info(`Loaded ${po.items.length} item line(s) from ${po.poNo}`);
+  }
+
+  const orderFabrics = filterFabricsForOrder(fabrics, orders, form.orderId);
 
   return (
     <div className="space-y-5">
@@ -147,9 +218,6 @@ export default function GrnsPage() {
         </button>
       </div>
 
-      {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{msg}</div>}
-      {err && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{err}</div>}
-
       {creating && (
         <form onSubmit={handleSubmit} className="rounded-xl border border-blue-200 bg-white p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-200 pb-2">
@@ -157,66 +225,127 @@ export default function GrnsPage() {
             <button type="button" onClick={() => setCreating(false)}><X className="h-4 w-4" /></button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Receipt Type</label>
-              <select value={form.grnType} onChange={(e) => setForm({ ...form, grnType: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value="PURCHASE_GRN">Purchase GRN</option>
-                <option value="JOB_RECEIPT_GRN">Job-Work Receipt GRN</option>
-                <option value="GENERAL_RECEIPT">General Receipt</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Stock Store Domain</label>
-              <select value={form.stockDomain} onChange={(e) => setForm({ ...form, stockDomain: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value="YARN">Yarn Store</option>
-                <option value="GREY_FABRIC">Grey Fabric Store</option>
-                <option value="DYED_FABRIC">Dyed Fabric Store</option>
-                <option value="ACCESSORY">Accessory Store</option>
-                <option value="GENERAL">General Store</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Party / Supplier *</label>
-              <select required value={form.partyId} onChange={(e) => setForm({ ...form, partyId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value={0}>Select Party...</option>
-                {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Linked PO (Select first to auto-fill Party, Domain, Order &amp; Lines)
+              </label>
+              <SmartSelect
+                value={form.poId}
+                emptyOptionLabel="None (Manual / Job-Work Receipt)"
+                placeholder="Select PO to auto-fill..."
+                options={pos.map((p) => ({
+                  value: p.id,
+                  label: p.poNo,
+                  sublabel: `${p.supplierName ?? "Supplier"} • ${p.poDomain} • ${p.items.length} item(s)`,
+                  keywords: `${p.poNo} ${p.supplierName ?? ""} ${p.poDomain}`,
+                }))}
+                onChange={(val) => handlePoSelect(Number(val) || 0)}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">GRN Date</label>
               <input type="date" required value={form.grnDate} onChange={(e) => setForm({ ...form, grnDate: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Linked PO</label>
-              <select value={form.poId} onChange={(e) => setForm({ ...form, poId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value={0}>None</option>
-                {pos.map((p) => <option key={p.id} value={p.id}>{p.poNo}</option>)}
-              </select>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Party DC / Bill Ref</label>
+              <input value={form.partyDcNo} onChange={(e) => setForm({ ...form, partyDcNo: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Linked Job DC</label>
-              <select value={form.dcId} onChange={(e) => setForm({ ...form, dcId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value={0}>None</option>
-                {dcs.map((d) => <option key={d.id} value={d.id}>{d.dcNo}</option>)}
-              </select>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Receipt Type</label>
+              <SmartSelect
+                value={form.grnType}
+                allowEmpty={false}
+                options={[
+                  { value: "PURCHASE_GRN", label: "Purchase GRN" },
+                  { value: "JOB_RECEIPT_GRN", label: "Job-Work Receipt GRN" },
+                  { value: "GENERAL_RECEIPT", label: "General Receipt" },
+                ]}
+                onChange={(val) => {
+                  const nextType = String(val);
+                  const validParties = filterGrnParties(parties, nextType, form.stockDomain);
+                  const partyValid = validParties.some((p) => p.id === form.partyId);
+                  setForm({
+                    ...form,
+                    grnType: nextType,
+                    partyId: partyValid ? form.partyId : 0,
+                  });
+                }}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Stock Store Domain</label>
+              <SmartSelect
+                value={form.stockDomain}
+                allowEmpty={false}
+                options={[
+                  { value: "YARN", label: "Yarn Store" },
+                  { value: "GREY_FABRIC", label: "Grey Fabric Store" },
+                  { value: "DYED_FABRIC", label: "Dyed Fabric Store" },
+                  { value: "ACCESSORY", label: "Accessory Store" },
+                  { value: "GENERAL", label: "General Store" },
+                ]}
+                onChange={(val) => {
+                  const nextDomain = String(val);
+                  const validParties = filterGrnParties(parties, form.grnType, nextDomain);
+                  const partyValid = validParties.some((p) => p.id === form.partyId);
+                  setForm({
+                    ...form,
+                    stockDomain: nextDomain,
+                    partyId: partyValid ? form.partyId : 0,
+                  });
+                }}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Party / Supplier *</label>
+              <SmartSelect
+                value={form.partyId}
+                allowEmpty={false}
+                placeholder="Select Party..."
+                options={filterGrnParties(parties, form.grnType, form.stockDomain).map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                }))}
+                onChange={(val) => setForm({ ...form, partyId: Number(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Buyer Order</label>
-              <select value={form.orderId} onChange={(e) => setForm({ ...form, orderId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value={0}>General</option>
-                {orders.map((o) => <option key={o.id} value={o.id}>{o.orderNo}</option>)}
-              </select>
+              <SmartSelect
+                value={form.orderId}
+                emptyOptionLabel="General"
+                placeholder="General"
+                options={orders.map(orderToSmartOption)}
+                onChange={(val) => setForm({ ...form, orderId: Number(val) || 0 })}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Linked Job DC</label>
+              <SmartSelect
+                value={form.dcId}
+                emptyOptionLabel="None"
+                placeholder="None"
+                options={dcs.map((d) => ({ value: d.id, label: d.dcNo }))}
+                onChange={(val) => setForm({ ...form, dcId: Number(val) || 0 })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Store Location</label>
-              <select value={form.locationId} onChange={(e) => setForm({ ...form, locationId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value={0}>Default</option>
-                {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Party DC / Bill Ref</label>
-              <input value={form.partyDcNo} onChange={(e) => setForm({ ...form, partyDcNo: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
+              <SmartSelect
+                value={form.locationId}
+                emptyOptionLabel="Default"
+                placeholder="Default"
+                options={locations.map((l) => ({ value: l.id, label: l.name }))}
+                onChange={(val) => setForm({ ...form, locationId: Number(val) || 0 })}
+                quickAdd={{
+                  catalogType: "locations",
+                  placeholderLabel: "store location",
+                  onCreated: (c) => {
+                    setLocations((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                    setForm((prev) => ({ ...prev, locationId: c.id }));
+                  },
+                }}
+              />
             </div>
           </div>
 
@@ -226,38 +355,110 @@ export default function GrnsPage() {
               <button type="button" onClick={() => setForm({ ...form, items: [...form.items, { yarnCountId: 0, fabricId: 0, accessoryId: 0, colorId: 0, lotNo: "", itemDescription: "", bagsOrRolls: "", docQty: "", physicalQty: "", rate: "" }] })} className="text-xs font-medium text-blue-700">+ Add Line</button>
             </div>
             {form.items.map((item, idx) => (
-              <div key={idx} className="grid grid-cols-2 sm:grid-cols-7 gap-2">
+              <div key={idx} className="grid grid-cols-2 sm:grid-cols-[1.1fr_1fr_0.8fr_0.7fr_0.8fr_0.8fr_0.8fr_auto] gap-2 items-end">
                 {form.stockDomain === "ACCESSORY" ? (
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Accessory</label>
-                    <select value={item.accessoryId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, accessoryId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
-                      <option value={0}>Select Accessory...</option>
-                      {accessories.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                    </select>
+                    <SmartSelect
+                      compact
+                      value={item.accessoryId}
+                      emptyOptionLabel="None"
+                      placeholder="Select Accessory..."
+                      options={accessories.map((a) => ({ value: a.id, label: a.name }))}
+                      onChange={(val) => {
+                        const n = [...form.items];
+                        n[idx] = { ...item, accessoryId: Number(val) || 0 };
+                        setForm({ ...form, items: n });
+                      }}
+                      quickAdd={{
+                        catalogType: "accessories",
+                        placeholderLabel: "accessory",
+                        onCreated: (c) => {
+                          setAccessories((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                          const n = [...form.items];
+                          n[idx] = { ...item, accessoryId: c.id };
+                          setForm({ ...form, items: n });
+                        },
+                      }}
+                    />
                   </div>
                 ) : form.stockDomain === "YARN" ? (
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Yarn Count</label>
-                    <select value={item.yarnCountId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, yarnCountId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
-                      <option value={0}>Select Count...</option>
-                      {yarnCounts.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
-                    </select>
+                    <SmartSelect
+                      compact
+                      value={item.yarnCountId}
+                      emptyOptionLabel="None"
+                      placeholder="Select Count..."
+                      options={yarnCounts.map((y) => ({ value: y.id, label: y.name }))}
+                      onChange={(val) => {
+                        const n = [...form.items];
+                        n[idx] = { ...item, yarnCountId: Number(val) || 0 };
+                        setForm({ ...form, items: n });
+                      }}
+                      quickAdd={{
+                        catalogType: "yarn_counts",
+                        placeholderLabel: "yarn count",
+                        onCreated: (c) => {
+                          setYarnCounts((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                          const n = [...form.items];
+                          n[idx] = { ...item, yarnCountId: c.id };
+                          setForm({ ...form, items: n });
+                        },
+                      }}
+                    />
                   </div>
                 ) : (
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Fabric</label>
-                    <select value={item.fabricId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, fabricId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
-                      <option value={0}>Select Fabric...</option>
-                      {fabrics.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-                    </select>
+                    <SmartSelect
+                      compact
+                      value={item.fabricId}
+                      emptyOptionLabel="None"
+                      placeholder="Select Fabric..."
+                      options={orderFabrics.map((f) => ({ value: f.id, label: f.name }))}
+                      onChange={(val) => {
+                        const n = [...form.items];
+                        n[idx] = { ...item, fabricId: Number(val) || 0 };
+                        setForm({ ...form, items: n });
+                      }}
+                      quickAdd={{
+                        catalogType: "fabrics",
+                        placeholderLabel: "fabric",
+                        onCreated: (c) => {
+                          setFabrics((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                          const n = [...form.items];
+                          n[idx] = { ...item, fabricId: c.id };
+                          setForm({ ...form, items: n });
+                        },
+                      }}
+                    />
                   </div>
                 )}
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Color</label>
-                  <select value={item.colorId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, colorId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
-                    <option value={0}>Grey / None</option>
-                    {colors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
+                  <SmartSelect
+                    compact
+                    value={item.colorId}
+                    emptyOptionLabel="Grey / None"
+                    placeholder="Grey / None"
+                    options={colors.map((c) => ({ value: c.id, label: c.name }))}
+                    onChange={(val) => {
+                      const n = [...form.items];
+                      n[idx] = { ...item, colorId: Number(val) || 0 };
+                      setForm({ ...form, items: n });
+                    }}
+                    quickAdd={{
+                      catalogType: "colors",
+                      placeholderLabel: "color",
+                      onCreated: (c) => {
+                        setColors((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                        const n = [...form.items];
+                        n[idx] = { ...item, colorId: c.id };
+                        setForm({ ...form, items: n });
+                      },
+                    }}
+                  />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Lot No</label>
@@ -265,19 +466,29 @@ export default function GrnsPage() {
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Bags / Rolls</label>
-                  <input type="number" placeholder="e.g. 12" value={item.bagsOrRolls} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, bagsOrRolls: e.target.value }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                  <input type="number" placeholder="e.g. 12" value={item.bagsOrRolls} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, bagsOrRolls: sanitizeNumericInput(e.target.value, false) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Doc Qty (Kg)</label>
-                  <input type="number" step="0.001" placeholder="e.g. 300.000" value={item.docQty} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, docQty: e.target.value }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                  <input type="number" step="0.001" placeholder="e.g. 300.000" value={item.docQty} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, docQty: sanitizeNumericInput(e.target.value, true) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Physical Qty *</label>
-                  <input type="number" step="0.001" required placeholder="e.g. 298.500" value={item.physicalQty} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, physicalQty: e.target.value }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                  <input type="number" step="0.001" required placeholder="e.g. 298.500" value={item.physicalQty} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, physicalQty: sanitizeNumericInput(e.target.value, true) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Rate (₹)</label>
-                  <input type="number" step="0.01" placeholder="e.g. 290.00" value={item.rate} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, rate: e.target.value }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                  <input type="number" step="0.01" placeholder="e.g. 290.00" value={item.rate} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, rate: sanitizeNumericInput(e.target.value, true) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                </div>
+                <div className="pb-1">
+                  <button
+                    type="button"
+                    title="Delete Line"
+                    onClick={() => setForm({ ...form, items: form.items.filter((_, i) => i !== idx) })}
+                    className="text-slate-400 hover:text-red-600 cursor-pointer p-1"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
               </div>
             ))}

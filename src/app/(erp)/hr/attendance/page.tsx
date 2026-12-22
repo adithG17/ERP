@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { Plus, Save, X } from "lucide-react";
-import { formatDate } from "@/lib/utils";
+import { formatDate, sanitizeNumericInput } from "@/lib/utils";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface EmpOption {
   id: number;
@@ -30,8 +32,7 @@ export default function AttendancePage() {
   const [employees, setEmployees] = useState<EmpOption[]>([]);
   const [shifts, setShifts] = useState<{ id: number; name: string }[]>([]);
   const [creating, setCreating] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   const [form, setForm] = useState({
     attDate: new Date().toISOString().slice(0, 10),
@@ -63,8 +64,6 @@ export default function AttendancePage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/hr/attendance", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -85,10 +84,10 @@ export default function AttendancePage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to record attendance");
+      toast.error(data.error ?? "Failed to record attendance");
       return;
     }
-    setMsg(`Attendance saved for ${form.attDate}`);
+    toast.success(`Attendance saved for ${form.attDate}`);
     setCreating(false);
     await reload();
   }
@@ -109,17 +108,6 @@ export default function AttendancePage() {
           <Plus className="w-4 h-4" /> Log Attendance
         </button>
       </div>
-
-      {msg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-2 rounded-lg text-sm">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded-lg text-sm">
-          {err}
-        </div>
-      )}
 
       {creating && (
         <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
@@ -142,43 +130,47 @@ export default function AttendancePage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Employee *</label>
-              <select
+              <SmartSelect
                 value={form.employeeId}
-                onChange={(e) => setForm({ ...form, employeeId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                required
-              >
-                <option value={0}>Select Employee...</option>
-                {employees.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.empCode} - {e.fullName} ({e.department})
-                  </option>
-                ))}
-              </select>
+                allowEmpty={false}
+                placeholder="Select Employee..."
+                options={employees.map((e) => ({
+                  value: e.id,
+                  label: `${e.empCode} - ${e.fullName}`,
+                  sublabel: e.department,
+                }))}
+                onChange={(val) => setForm({ ...form, employeeId: Number(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Shift</label>
-              <select
+              <SmartSelect
                 value={form.shiftId}
-                onChange={(e) => setForm({ ...form, shiftId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Default Shift</option>
-                {shifts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+                emptyOptionLabel="Default Shift"
+                placeholder="Default Shift"
+                options={shifts.map((s) => ({ value: s.id, label: s.name }))}
+                onChange={(val) => setForm({ ...form, shiftId: Number(val) || 0 })}
+                quickAdd={{
+                  catalogType: "shifts",
+                  placeholderLabel: "shift",
+                  onCreated: (c) => {
+                    setShifts((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                    setForm((prev) => ({ ...prev, shiftId: c.id }));
+                  },
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
-              <select
+              <SmartSelect
                 value={form.status}
-                onChange={(e) => setForm({ ...form, status: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value="PRESENT">PRESENT</option>
-                <option value="HALF_DAY">HALF_DAY</option>
-                <option value="ABSENT">ABSENT</option>
-                <option value="LEAVE">LEAVE</option>
-              </select>
+                allowEmpty={false}
+                options={["PRESENT", "HALF_DAY", "ABSENT", "LEAVE"].map((st) => ({
+                  value: st,
+                  label: st,
+                }))}
+                onChange={(val) => setForm({ ...form, status: String(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Shifts Worked</label>
@@ -187,7 +179,9 @@ export default function AttendancePage() {
                 step="0.5"
                 placeholder="e.g. 1.0"
                 value={form.shiftsWorked}
-                onChange={(e) => setForm({ ...form, shiftsWorked: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, shiftsWorked: sanitizeNumericInput(e.target.value, true) })
+                }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>
@@ -198,7 +192,9 @@ export default function AttendancePage() {
                 step="0.5"
                 placeholder="e.g. 2.0"
                 value={form.otHours}
-                onChange={(e) => setForm({ ...form, otHours: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, otHours: sanitizeNumericInput(e.target.value, true) })
+                }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>
@@ -209,7 +205,9 @@ export default function AttendancePage() {
                 min={0}
                 placeholder="e.g. 85"
                 value={form.piecesDone}
-                onChange={(e) => setForm({ ...form, piecesDone: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, piecesDone: sanitizeNumericInput(e.target.value, false) })
+                }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>

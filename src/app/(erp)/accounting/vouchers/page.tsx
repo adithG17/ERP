@@ -3,12 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Landmark, Plus, Printer, Save, X } from "lucide-react";
-import { formatDate, formatNumber } from "@/lib/utils";
-
-interface Lookup {
-  id: number;
-  name: string;
-}
+import { formatDate, formatNumber, sanitizeNumericInput } from "@/lib/utils";
+import { filterVoucherParties, type PartyLookup } from "@/lib/masterFilters";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface BankRow {
   id: number;
@@ -43,13 +41,12 @@ interface BillOption {
 export default function VouchersPage() {
   const [vouchers, setVouchers] = useState<VoucherRow[]>([]);
   const [banks, setBanks] = useState<BankRow[]>([]);
-  const [parties, setParties] = useState<Lookup[]>([]);
+  const [parties, setParties] = useState<PartyLookup[]>([]);
   const [bills, setBills] = useState<BillOption[]>([]);
 
   const [creatingVch, setCreatingVch] = useState(false);
   const [creatingBank, setCreatingBank] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   const [vchForm, setVchForm] = useState({
     voucherDate: new Date().toISOString().slice(0, 10),
@@ -101,8 +98,6 @@ export default function VouchersPage() {
 
   async function handleVoucherSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const adjustments =
       vchForm.adjustBillId > 0
         ? [
@@ -133,18 +128,16 @@ export default function VouchersPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to post voucher");
+      toast.error(data.error ?? "Failed to post voucher");
       return;
     }
-    setMsg(`Voucher ${data.voucher.voucherNo} posted to Party Ledger`);
+    toast.success(`Voucher ${data.voucher.voucherNo} posted to Party Ledger`);
     setCreatingVch(false);
     await reload();
   }
 
   async function handleBankSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/accounting/banks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -155,10 +148,10 @@ export default function VouchersPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to add bank account");
+      toast.error(data.error ?? "Failed to add bank account");
       return;
     }
-    setMsg(`Account ${data.bankAccount.code} added`);
+    toast.success(`Account ${data.bankAccount.code} added`);
     setCreatingBank(false);
     await reload();
   }
@@ -200,17 +193,6 @@ export default function VouchersPage() {
           </button>
         </div>
       </div>
-
-      {msg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-2 rounded-lg text-sm">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded-lg text-sm">
-          {err}
-        </div>
-      )}
 
       {creatingBank && (
         <form onSubmit={handleBankSubmit} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
@@ -265,7 +247,12 @@ export default function VouchersPage() {
                 type="number"
                 step="0.01"
                 value={bankForm.openingBalance}
-                onChange={(e) => setBankForm({ ...bankForm, openingBalance: e.target.value })}
+                onChange={(e) =>
+                  setBankForm({
+                    ...bankForm,
+                    openingBalance: sanitizeNumericInput(e.target.value, true),
+                  })
+                }
                 placeholder="e.g. 50000.00"
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
@@ -306,58 +293,86 @@ export default function VouchersPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Type</label>
-              <select
+              <SmartSelect
                 value={vchForm.voucherType}
-                onChange={(e) => setVchForm({ ...vchForm, voucherType: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value="BANK_PAYMENT">BANK_PAYMENT</option>
-                <option value="BANK_RECEIPT">BANK_RECEIPT</option>
-                <option value="CASH_PAYMENT">CASH_PAYMENT</option>
-                <option value="CASH_RECEIPT">CASH_RECEIPT</option>
-                <option value="JOURNAL">JOURNAL</option>
-              </select>
+                allowEmpty={false}
+                options={[
+                  { value: "BANK_PAYMENT", label: "BANK_PAYMENT" },
+                  { value: "BANK_RECEIPT", label: "BANK_RECEIPT" },
+                  { value: "CASH_PAYMENT", label: "CASH_PAYMENT" },
+                  { value: "CASH_RECEIPT", label: "CASH_RECEIPT" },
+                  { value: "JOURNAL", label: "JOURNAL" },
+                ]}
+                onChange={(val) => {
+                  const nextType = String(val);
+                  const validParties = filterVoucherParties(parties, nextType);
+                  const partyValid = validParties.some((p) => p.id === vchForm.partyId);
+                  const isCash = nextType === "CASH_PAYMENT" || nextType === "CASH_RECEIPT";
+                  const isBank = nextType === "BANK_PAYMENT" || nextType === "BANK_RECEIPT";
+                  const validBanks = banks.filter((b) =>
+                    isCash ? b.isCashAccount : isBank ? !b.isCashAccount : true
+                  );
+                  const bankValid = validBanks.some((b) => b.id === vchForm.bankAccountId);
+                  setVchForm({
+                    ...vchForm,
+                    voucherType: nextType,
+                    partyId: partyValid ? vchForm.partyId : 0,
+                    adjustBillId: partyValid ? vchForm.adjustBillId : 0,
+                    bankAccountId: bankValid ? vchForm.bankAccountId : 0,
+                  });
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Bank / Cash Account</label>
-              <select
+              <SmartSelect
                 value={vchForm.bankAccountId}
-                onChange={(e) => setVchForm({ ...vchForm, bankAccountId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Select Account...</option>
-                {banks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
+                emptyOptionLabel="None"
+                placeholder="Select Account..."
+                options={banks
+                  .filter((b) => {
+                    if (vchForm.voucherType === "CASH_PAYMENT" || vchForm.voucherType === "CASH_RECEIPT") {
+                      return b.isCashAccount;
+                    }
+                    if (vchForm.voucherType === "BANK_PAYMENT" || vchForm.voucherType === "BANK_RECEIPT") {
+                      return !b.isCashAccount;
+                    }
+                    return true;
+                  })
+                  .map((b) => ({ value: b.id, label: b.name }))}
+                onChange={(val) => setVchForm({ ...vchForm, bankAccountId: Number(val) || 0 })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Party *</label>
-              <select
+              <SmartSelect
                 value={vchForm.partyId}
-                onChange={(e) => setVchForm({ ...vchForm, partyId: Number(e.target.value), adjustBillId: 0 })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                required
-              >
-                <option value={0}>Select Party...</option>
-                {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+                allowEmpty={false}
+                placeholder="Select Party..."
+                options={filterVoucherParties(parties, vchForm.voucherType).map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                }))}
+                onChange={(val) =>
+                  setVchForm({ ...vchForm, partyId: Number(val), adjustBillId: 0 })
+                }
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Against Bill</label>
-              <select
+              <SmartSelect
                 value={vchForm.adjustBillId}
-                onChange={(e) => setVchForm({ ...vchForm, adjustBillId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>On-Account / Advance</option>
-                {partyOpenBills.map((b) => {
+                emptyOptionLabel="On-Account / Advance"
+                placeholder="On-Account / Advance"
+                options={partyOpenBills.map((b) => {
                   const bal = Number(b.netAmount) - Number(b.paidAmount);
-                  return (
-                    <option key={b.id} value={b.id}>
-                      {b.billNo} (Bal ₹{bal.toFixed(2)})
-                    </option>
-                  );
+                  return {
+                    value: b.id,
+                    label: `${b.billNo} (Bal ₹${bal.toFixed(2)})`,
+                  };
                 })}
-              </select>
+                onChange={(val) => setVchForm({ ...vchForm, adjustBillId: Number(val) || 0 })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Cheque / UTR No</label>
@@ -374,7 +389,9 @@ export default function VouchersPage() {
                 step="0.01"
                 placeholder="e.g. 40100.00"
                 value={vchForm.amount}
-                onChange={(e) => setVchForm({ ...vchForm, amount: e.target.value })}
+                onChange={(e) =>
+                  setVchForm({ ...vchForm, amount: sanitizeNumericInput(e.target.value, true) })
+                }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 required
               />
@@ -386,7 +403,9 @@ export default function VouchersPage() {
                 step="0.01"
                 placeholder="e.g. 900.00"
                 value={vchForm.tdsAmount}
-                onChange={(e) => setVchForm({ ...vchForm, tdsAmount: e.target.value })}
+                onChange={(e) =>
+                  setVchForm({ ...vchForm, tdsAmount: sanitizeNumericInput(e.target.value, true) })
+                }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>

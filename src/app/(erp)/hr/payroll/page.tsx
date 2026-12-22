@@ -5,6 +5,8 @@ import Link from "next/link";
 import { CheckCircle2, Download, Plus, Printer, Save, X } from "lucide-react";
 import * as XLSX from "xlsx";
 import { formatDate, formatNumber } from "@/lib/utils";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface PayrollLineRow {
   id: number;
@@ -40,8 +42,7 @@ interface PayrollRunRow {
 export default function PayrollPage() {
   const [runs, setRuns] = useState<PayrollRunRow[]>([]);
   const [creating, setCreating] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   const [form, setForm] = useState(() => {
     const end = new Date();
@@ -70,8 +71,6 @@ export default function PayrollPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/hr/payroll", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -82,17 +81,15 @@ export default function PayrollPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to generate payroll");
+      toast.error(data.error ?? "Failed to generate payroll");
       return;
     }
-    setMsg(`Payroll Run ${data.run.runNo} generated`);
+    toast.success(`Payroll Run ${data.run.runNo} generated`);
     setCreating(false);
     await reload();
   }
 
   async function updateStatus(run: PayrollRunRow, status: "APPROVED" | "PAID") {
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/hr/payroll", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -100,10 +97,10 @@ export default function PayrollPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to update payroll run");
+      toast.error(data.error ?? "Failed to update payroll run");
       return;
     }
-    setMsg(`${run.runNo} marked ${status}`);
+    toast.success(`${run.runNo} marked ${status}`);
     await reload();
   }
 
@@ -130,17 +127,6 @@ export default function PayrollPage() {
         </button>
       </div>
 
-      {msg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-2 rounded-lg text-sm">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded-lg text-sm">
-          {err}
-        </div>
-      )}
-
       {creating && (
         <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
@@ -152,31 +138,27 @@ export default function PayrollPage() {
           <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Run Type</label>
-              <select
+              <SmartSelect
                 value={form.runType}
-                onChange={(e) => setForm({ ...form, runType: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value="WEEKLY_WAGES">WEEKLY_WAGES (Workers)</option>
-                <option value="MONTHLY_SALARY">MONTHLY_SALARY (Staff)</option>
-                <option value="BONUS">BONUS (All)</option>
-              </select>
+                allowEmpty={false}
+                options={[
+                  { value: "WEEKLY_WAGES", label: "WEEKLY_WAGES (Workers)" },
+                  { value: "MONTHLY_SALARY", label: "MONTHLY_SALARY (Staff)" },
+                  { value: "BONUS", label: "BONUS (All)" },
+                ]}
+                onChange={(val) => setForm({ ...form, runType: String(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Department</label>
-              <select
+              <SmartSelect
                 value={form.department}
-                onChange={(e) => setForm({ ...form, department: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value="ALL">ALL</option>
-                <option value="CUTTING">CUTTING</option>
-                <option value="STITCHING">STITCHING</option>
-                <option value="CHECKING">CHECKING</option>
-                <option value="PACKING">PACKING</option>
-                <option value="ADMIN">ADMIN</option>
-                <option value="ACCOUNTS">ACCOUNTS</option>
-              </select>
+                allowEmpty={false}
+                options={["ALL", "CUTTING", "STITCHING", "CHECKING", "PACKING", "ADMIN", "ACCOUNTS"].map(
+                  (d) => ({ value: d, label: d })
+                )}
+                onChange={(val) => setForm({ ...form, department: String(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Period Start</label>

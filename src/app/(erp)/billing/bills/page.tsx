@@ -2,8 +2,17 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Plus, Printer, Save, X } from "lucide-react";
-import { formatDate, formatNumber } from "@/lib/utils";
+import { CheckCircle2, Plus, Printer, Save, Trash2, X } from "lucide-react";
+import { formatDate, formatNumber, sanitizeNumericInput } from "@/lib/utils";
+import {
+  filterBillParties,
+  filterBillProcesses,
+  type PartyLookup,
+  type ProcessLookup,
+} from "@/lib/masterFilters";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
+import { orderToSmartOption, type OrderOptionItem } from "@/lib/orderOptions";
 
 interface Lookup {
   id: number;
@@ -33,15 +42,14 @@ interface BillRow {
 
 export default function BillsPage() {
   const [bills, setBills] = useState<BillRow[]>([]);
-  const [parties, setParties] = useState<Lookup[]>([]);
-  const [orders, setOrders] = useState<{ id: number; orderNo: string }[]>([]);
-  const [processes, setProcesses] = useState<Lookup[]>([]);
+  const [parties, setParties] = useState<PartyLookup[]>([]);
+  const [orders, setOrders] = useState<OrderOptionItem[]>([]);
+  const [processes, setProcesses] = useState<ProcessLookup[]>([]);
   const [taxTypes, setTaxTypes] = useState<Lookup[]>([]);
   const [uoms, setUoms] = useState<{ id: number; code: string }[]>([]);
 
   const [creating, setCreating] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   const [form, setForm] = useState({
     billDate: new Date().toISOString().slice(0, 10),
@@ -84,8 +92,6 @@ export default function BillsPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/billing/bills", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -109,17 +115,15 @@ export default function BillsPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to create bill");
+      toast.error(data.error ?? "Failed to create bill");
       return;
     }
-    setMsg(`Bill ${data.bill.billNo} created (${data.bill.status})`);
+    toast.success(`Bill ${data.bill.billNo} created (${data.bill.status})`);
     setCreating(false);
     await reload();
   }
 
   async function handlePass(bill: BillRow) {
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/billing/bills", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -127,10 +131,10 @@ export default function BillsPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to pass bill");
+      toast.error(data.error ?? "Failed to pass bill");
       return;
     }
-    setMsg(`Bill ${bill.billNo} passed & posted to Party Ledger`);
+    toast.success(`Bill ${bill.billNo} passed & posted to Party Ledger`);
     await reload();
   }
 
@@ -151,17 +155,6 @@ export default function BillsPage() {
         </button>
       </div>
 
-      {msg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-2 rounded-lg text-sm">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded-lg text-sm">
-          {err}
-        </div>
-      )}
-
       {creating && (
         <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
@@ -173,29 +166,47 @@ export default function BillsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Bill Type</label>
-              <select
+              <SmartSelect
                 value={form.billType}
-                onChange={(e) => setForm({ ...form, billType: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value="JOB_WORK_BILL">JOB_WORK_BILL (Knit / Dye / Print)</option>
-                <option value="CMT_BILL">CMT_BILL (Stitching / Cutting)</option>
-                <option value="PURCHASE_BILL">PURCHASE_BILL (Yarn / Fabric / Acc)</option>
-                <option value="EXPENSE_BILL">EXPENSE_BILL (Freight / Testing)</option>
-                <option value="SALES_INVOICE">SALES_INVOICE (Buyer Receivable)</option>
-              </select>
+                allowEmpty={false}
+                options={[
+                  { value: "JOB_WORK_BILL", label: "JOB_WORK_BILL (Knit / Dye / Print)" },
+                  { value: "CMT_BILL", label: "CMT_BILL (Stitching / Cutting)" },
+                  { value: "PURCHASE_BILL", label: "PURCHASE_BILL (Yarn / Fabric / Acc)" },
+                  { value: "EXPENSE_BILL", label: "EXPENSE_BILL (Freight / Testing)" },
+                  { value: "SALES_INVOICE", label: "SALES_INVOICE (Buyer Receivable)" },
+                ]}
+                onChange={(val) => {
+                  const nextType = String(val);
+                  const validProcesses = filterBillProcesses(processes, nextType);
+                  const nextProcessId = validProcesses.some((p) => p.id === form.processId)
+                    ? form.processId
+                    : 0;
+                  const validParties = filterBillParties(parties, nextType, nextProcessId);
+                  const nextPartyId = validParties.some((p) => p.id === form.partyId)
+                    ? form.partyId
+                    : 0;
+                  setForm({
+                    ...form,
+                    billType: nextType,
+                    processId: nextProcessId,
+                    partyId: nextPartyId,
+                  });
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Party *</label>
-              <select
+              <SmartSelect
                 value={form.partyId}
-                onChange={(e) => setForm({ ...form, partyId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                required
-              >
-                <option value={0}>Select Party...</option>
-                {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+                allowEmpty={false}
+                placeholder="Select Party..."
+                options={filterBillParties(parties, form.billType, form.processId).map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                }))}
+                onChange={(val) => setForm({ ...form, partyId: Number(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Bill Date</label>
@@ -218,25 +229,47 @@ export default function BillsPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Order Ref</label>
-              <select
+              <SmartSelect
                 value={form.orderId}
-                onChange={(e) => setForm({ ...form, orderId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Optional</option>
-                {orders.map((o) => <option key={o.id} value={o.id}>{o.orderNo}</option>)}
-              </select>
+                emptyOptionLabel="None"
+                placeholder="Optional"
+                options={orders.map(orderToSmartOption)}
+                onChange={(val) => setForm({ ...form, orderId: Number(val) || 0 })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Process</label>
-              <select
+              <SmartSelect
                 value={form.processId}
-                onChange={(e) => setForm({ ...form, processId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Optional</option>
-                {processes.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+                emptyOptionLabel="None"
+                placeholder="Optional"
+                options={filterBillProcesses(processes, form.billType).map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                }))}
+                onChange={(val) => {
+                  const nextProcessId = Number(val) || 0;
+                  const validParties = filterBillParties(parties, form.billType, nextProcessId);
+                  const partyValid = validParties.some((p) => p.id === form.partyId);
+                  setForm({
+                    ...form,
+                    processId: nextProcessId,
+                    partyId: partyValid ? form.partyId : 0,
+                  });
+                }}
+                quickAdd={{
+                  catalogType: "processes",
+                  placeholderLabel: "process",
+                  onCreated: (c) => {
+                    setProcesses((prev) =>
+                      prev.some((x) => x.id === c.id)
+                        ? prev
+                        : [...prev, { ...c, category: "ALL" }]
+                    );
+                    setForm((prev) => ({ ...prev, processId: c.id }));
+                  },
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Party Bill No</label>
@@ -249,22 +282,24 @@ export default function BillsPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">GST Slab</label>
-              <select
+              <SmartSelect
                 value={form.taxTypeId}
-                onChange={(e) => setForm({ ...form, taxTypeId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>No GST / Exempt</option>
-                {taxTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
+                emptyOptionLabel="No GST / Exempt"
+                placeholder="No GST / Exempt"
+                options={taxTypes.map((t) => ({ value: t.id, label: t.name }))}
+                onChange={(val) => setForm({ ...form, taxTypeId: Number(val) || 0 })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">TDS (%)</label>
               <input
                 type="number"
                 step="0.01"
+                placeholder="0"
                 value={form.tdsPct}
-                onChange={(e) => setForm({ ...form, tdsPct: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, tdsPct: sanitizeNumericInput(e.target.value, true) })
+                }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>
@@ -273,8 +308,11 @@ export default function BillsPage() {
               <input
                 type="number"
                 step="0.01"
+                placeholder="0"
                 value={form.deductionAmount}
-                onChange={(e) => setForm({ ...form, deductionAmount: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, deductionAmount: sanitizeNumericInput(e.target.value, true) })
+                }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
               />
             </div>
@@ -315,8 +353,8 @@ export default function BillsPage() {
               </button>
             </div>
             {form.items.map((item, idx) => (
-              <div key={idx} className="grid grid-cols-2 sm:grid-cols-6 gap-2">
-                <div className="sm:col-span-2">
+              <div key={idx} className="grid grid-cols-2 sm:grid-cols-[1.5fr_0.8fr_0.8fr_1.1fr_0.8fr_auto] gap-2 items-end">
+                <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Description *</label>
                   <input
                     value={item.description}
@@ -365,25 +403,27 @@ export default function BillsPage() {
                       value={item.qty}
                       onChange={(e) => {
                         const next = [...form.items];
-                        next[idx].qty = e.target.value;
+                        next[idx].qty = sanitizeNumericInput(e.target.value, true);
                         setForm({ ...form, items: next });
                       }}
                       placeholder="e.g. 500"
                       className="w-1/2 px-2 py-1.5 border border-slate-300 rounded text-xs"
                       required
                     />
-                    <select
-                      value={item.uomId}
-                      onChange={(e) => {
-                        const next = [...form.items];
-                        next[idx].uomId = Number(e.target.value);
-                        setForm({ ...form, items: next });
-                      }}
-                      className="w-1/2 px-1 py-1.5 border border-slate-300 rounded text-xs"
-                    >
-                      <option value={0}>UOM</option>
-                      {uoms.map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}
-                    </select>
+                    <div className="w-1/2">
+                      <SmartSelect
+                        compact
+                        value={item.uomId}
+                        emptyOptionLabel="None"
+                        placeholder="UOM"
+                        options={uoms.map((u) => ({ value: u.id, label: u.code }))}
+                        onChange={(val) => {
+                          const next = [...form.items];
+                          next[idx].uomId = Number(val) || 0;
+                          setForm({ ...form, items: next });
+                        }}
+                      />
+                    </div>
                   </div>
                 </div>
                 <div>
@@ -394,13 +434,23 @@ export default function BillsPage() {
                     value={item.rate}
                     onChange={(e) => {
                       const next = [...form.items];
-                      next[idx].rate = e.target.value;
+                      next[idx].rate = sanitizeNumericInput(e.target.value, true);
                       setForm({ ...form, items: next });
                     }}
                     placeholder="e.g. 28.00"
                     className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
                     required
                   />
+                </div>
+                <div className="pb-1">
+                  <button
+                    type="button"
+                    title="Delete Line"
+                    onClick={() => setForm({ ...form, items: form.items.filter((_, i) => i !== idx) })}
+                    className="text-slate-400 hover:text-red-600 cursor-pointer p-1"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
               </div>
             ))}

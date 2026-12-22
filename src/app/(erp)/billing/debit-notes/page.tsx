@@ -2,8 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Printer, Save, X } from "lucide-react";
-import { formatDate, formatNumber } from "@/lib/utils";
+import { Plus, Printer, Save, Trash2, X } from "lucide-react";
+import { formatDate, formatNumber, sanitizeNumericInput } from "@/lib/utils";
+import { filterPartiesByRole, type PartyLookup } from "@/lib/masterFilters";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
+import { orderToSmartOption, type OrderOptionItem } from "@/lib/orderOptions";
 
 interface Lookup {
   id: number;
@@ -24,15 +28,14 @@ interface DebitNoteRow {
 
 export default function DebitNotesPage() {
   const [debitNotes, setDebitNotes] = useState<DebitNoteRow[]>([]);
-  const [parties, setParties] = useState<Lookup[]>([]);
-  const [orders, setOrders] = useState<{ id: number; orderNo: string }[]>([]);
-  const [bills, setBills] = useState<{ id: number; billNo: string }[]>([]);
+  const [parties, setParties] = useState<PartyLookup[]>([]);
+  const [orders, setOrders] = useState<OrderOptionItem[]>([]);
+  const [bills, setBills] = useState<{ id: number; billNo: string; billType?: string; partyId?: number }[]>([]);
   const [reasons, setReasons] = useState<Lookup[]>([]);
   const [uoms, setUoms] = useState<{ id: number; code: string }[]>([]);
 
   const [creating, setCreating] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   const [form, setForm] = useState({
     debitDate: new Date().toISOString().slice(0, 10),
@@ -69,8 +72,6 @@ export default function DebitNotesPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/billing/debit-notes", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -85,10 +86,10 @@ export default function DebitNotesPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to create debit note");
+      toast.error(data.error ?? "Failed to create debit note");
       return;
     }
-    setMsg(`Debit Note ${data.debitNote.debitNo} posted to Party Ledger`);
+    toast.success(`Debit Note ${data.debitNote.debitNo} posted to Party Ledger`);
     setCreating(false);
     await reload();
   }
@@ -109,17 +110,6 @@ export default function DebitNotesPage() {
           <Plus className="w-4 h-4" /> Raise Debit Note
         </button>
       </div>
-
-      {msg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-2 rounded-lg text-sm">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded-lg text-sm">
-          {err}
-        </div>
-      )}
 
       {creating && (
         <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
@@ -142,48 +132,68 @@ export default function DebitNotesPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Party *</label>
-              <select
+              <SmartSelect
                 value={form.partyId}
-                onChange={(e) => setForm({ ...form, partyId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                required
-              >
-                <option value={0}>Select Party...</option>
-                {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+                allowEmpty={false}
+                placeholder="Select Party..."
+                options={filterPartiesByRole(parties, "VENDOR").map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                }))}
+                onChange={(val) => setForm({ ...form, partyId: Number(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Debit Reason</label>
-              <select
+              <SmartSelect
                 value={form.debitReasonId}
-                onChange={(e) => setForm({ ...form, debitReasonId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Select Reason...</option>
-                {reasons.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-              </select>
+                emptyOptionLabel="None"
+                placeholder="Select Reason..."
+                options={reasons.map((r) => ({ value: r.id, label: r.name }))}
+                onChange={(val) => setForm({ ...form, debitReasonId: Number(val) || 0 })}
+                quickAdd={{
+                  catalogType: "debit_reasons",
+                  placeholderLabel: "debit reason",
+                  onCreated: (c) => {
+                    setReasons((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                    setForm((prev) => ({ ...prev, debitReasonId: c.id }));
+                  },
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Order Ref</label>
-              <select
+              <SmartSelect
                 value={form.orderId}
-                onChange={(e) => setForm({ ...form, orderId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Optional</option>
-                {orders.map((o) => <option key={o.id} value={o.id}>{o.orderNo}</option>)}
-              </select>
+                emptyOptionLabel="None"
+                placeholder="Optional"
+                options={orders.map(orderToSmartOption)}
+                onChange={(val) => setForm({ ...form, orderId: Number(val) || 0 })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Against Bill</label>
-              <select
+              <SmartSelect
                 value={form.billId}
-                onChange={(e) => setForm({ ...form, billId: Number(e.target.value) })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              >
-                <option value={0}>Optional</option>
-                {bills.map((b) => <option key={b.id} value={b.id}>{b.billNo}</option>)}
-              </select>
+                emptyOptionLabel="None"
+                placeholder="Optional"
+                options={bills
+                  .filter(
+                    (b) =>
+                      b.billType !== "SALES_INVOICE" &&
+                      (!form.partyId || b.partyId === form.partyId)
+                  )
+                  .map((b) => ({ value: b.id, label: b.billNo }))}
+                onChange={(val) => {
+                  const nextBillId = Number(val) || 0;
+                  const matchedBill = bills.find((b) => b.id === nextBillId);
+                  setForm({
+                    ...form,
+                    billId: nextBillId,
+                    partyId: matchedBill?.partyId ?? form.partyId,
+                  });
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Remarks</label>
@@ -196,9 +206,23 @@ export default function DebitNotesPage() {
           </div>
 
           <div className="space-y-2">
-            <span className="text-xs font-semibold text-slate-600">Debit Items</span>
+            <div className="flex justify-between items-center">
+              <span className="text-xs font-semibold text-slate-600">Debit Items</span>
+              <button
+                type="button"
+                onClick={() =>
+                  setForm({
+                    ...form,
+                    items: [...form.items, { description: "", qty: "", uomId: 0, rate: "" }],
+                  })
+                }
+                className="text-xs text-blue-600 hover:underline"
+              >
+                + Add Line
+              </button>
+            </div>
             {form.items.map((item, idx) => (
-              <div key={idx} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div key={idx} className="grid grid-cols-2 sm:grid-cols-[1.4fr_0.8fr_0.8fr_0.8fr_auto] gap-2 items-end">
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Particulars *</label>
                   <input
@@ -221,7 +245,7 @@ export default function DebitNotesPage() {
                     value={item.qty}
                     onChange={(e) => {
                       const next = [...form.items];
-                      next[idx].qty = e.target.value;
+                      next[idx].qty = sanitizeNumericInput(e.target.value, true);
                       setForm({ ...form, items: next });
                     }}
                     placeholder="e.g. 12.500"
@@ -231,18 +255,18 @@ export default function DebitNotesPage() {
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">UOM</label>
-                  <select
+                  <SmartSelect
+                    compact
                     value={item.uomId}
-                    onChange={(e) => {
+                    emptyOptionLabel="None"
+                    placeholder="Select UOM..."
+                    options={uoms.map((u) => ({ value: u.id, label: u.code }))}
+                    onChange={(val) => {
                       const next = [...form.items];
-                      next[idx].uomId = Number(e.target.value);
+                      next[idx].uomId = Number(val) || 0;
                       setForm({ ...form, items: next });
                     }}
-                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
-                  >
-                    <option value={0}>Select UOM...</option>
-                    {uoms.map((u) => <option key={u.id} value={u.id}>{u.code}</option>)}
-                  </select>
+                  />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Rate (₹) *</label>
@@ -252,13 +276,23 @@ export default function DebitNotesPage() {
                     value={item.rate}
                     onChange={(e) => {
                       const next = [...form.items];
-                      next[idx].rate = e.target.value;
+                      next[idx].rate = sanitizeNumericInput(e.target.value, true);
                       setForm({ ...form, items: next });
                     }}
                     placeholder="e.g. 320.00"
                     className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs"
                     required
                   />
+                </div>
+                <div className="pb-1">
+                  <button
+                    type="button"
+                    title="Delete Line"
+                    onClick={() => setForm({ ...form, items: form.items.filter((_, i) => i !== idx) })}
+                    className="text-slate-400 hover:text-red-600 cursor-pointer p-1"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
               </div>
             ))}

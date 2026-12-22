@@ -1,15 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Check, Save, X } from "lucide-react";
-import { formatDate, formatNumber } from "@/lib/utils";
+import { Plus, Check, Save, Trash2, X } from "lucide-react";
+import { formatDate, formatNumber, sanitizeNumericInput } from "@/lib/utils";
+import {
+  filterProcessesByCategory,
+  filterQuotationParties,
+  type PartyLookup,
+  type ProcessLookup,
+} from "@/lib/masterFilters";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
+import {
+  filterFabricsForOrder,
+  orderToSmartOption,
+  type OrderOptionItem,
+} from "@/lib/orderOptions";
 
 interface Lookup {
   id: number;
   name: string;
-  isYarnFabSupplier?: boolean;
-  isAccSupplier?: boolean;
-  isJobWorker?: boolean;
 }
 
 interface QuoteRow {
@@ -26,14 +36,13 @@ interface QuoteRow {
 
 export default function RateQuotationsPage() {
   const [quotes, setQuotes] = useState<QuoteRow[]>([]);
-  const [parties, setParties] = useState<Lookup[]>([]);
-  const [processes, setProcesses] = useState<Lookup[]>([]);
+  const [parties, setParties] = useState<PartyLookup[]>([]);
+  const [processes, setProcesses] = useState<ProcessLookup[]>([]);
   const [fabrics, setFabrics] = useState<Lookup[]>([]);
   const [yarnCounts, setYarnCounts] = useState<Lookup[]>([]);
-  const [orders, setOrders] = useState<{ id: number; orderNo: string }[]>([]);
+  const [orders, setOrders] = useState<OrderOptionItem[]>([]);
   const [creating, setCreating] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   const [form, setForm] = useState({
     quoteDate: new Date().toISOString().slice(0, 10),
@@ -58,8 +67,8 @@ export default function RateQuotationsPage() {
     ]).then(([qData, bData, oData]) => {
       if (qData) setQuotes(qData.quotations);
       if (bData) {
-        setParties(bData.parties.filter((p: Lookup) => p.isYarnFabSupplier || p.isJobWorker || p.isAccSupplier));
-        setProcesses(bData.processes);
+        setParties(bData.parties ?? []);
+        setProcesses(filterProcessesByCategory(bData.processes ?? [], ["YARN_FABRIC", "ACCESSORY"]));
         setFabrics(bData.fabrics);
         setYarnCounts(bData.yarnCounts);
       }
@@ -69,8 +78,6 @@ export default function RateQuotationsPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/yarn-fabric/quotations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -87,10 +94,10 @@ export default function RateQuotationsPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to create quotation");
+      toast.error(data.error ?? "Failed to create quotation");
       return;
     }
-    setMsg(`Created quotation ${data.quotation.quoteNo}`);
+    toast.success(`Created quotation ${data.quotation.quoteNo}`);
     setCreating(false);
     await reload();
   }
@@ -101,8 +108,15 @@ export default function RateQuotationsPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, status: "APPROVED" }),
     });
-    if (res.ok) await reload();
+    if (res.ok) {
+      toast.success("Quotation approved");
+      await reload();
+    } else {
+      toast.error("Failed to approve quotation");
+    }
   }
+
+  const orderFabrics = filterFabricsForOrder(fabrics, orders, form.orderId);
 
   return (
     <div className="space-y-5">
@@ -121,9 +135,6 @@ export default function RateQuotationsPage() {
         </button>
       </div>
 
-      {msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{msg}</div>}
-      {err && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{err}</div>}
-
       {creating && (
         <form onSubmit={handleSubmit} className="rounded-xl border border-blue-200 bg-white p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-200 pb-2">
@@ -132,25 +143,59 @@ export default function RateQuotationsPage() {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Party / Job Worker *</label>
-              <select required value={form.partyId} onChange={(e) => setForm({ ...form, partyId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value={0}>Select Party...</option>
-                {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Process</label>
+              <SmartSelect
+                value={form.processId}
+                emptyOptionLabel="None"
+                placeholder="Select Process..."
+                options={processes.map((p) => ({ value: p.id, label: p.name }))}
+                onChange={(val) => {
+                  const nextProcessId = Number(val) || 0;
+                  const validParties = filterQuotationParties(parties, processes, nextProcessId);
+                  const partyValid = validParties.some((p) => p.id === form.partyId);
+                  setForm({
+                    ...form,
+                    processId: nextProcessId,
+                    partyId: partyValid ? form.partyId : 0,
+                  });
+                }}
+                quickAdd={{
+                  catalogType: "processes",
+                  extraPayload: { category: "YARN_FABRIC" },
+                  placeholderLabel: "process",
+                  onCreated: (c) => {
+                    setProcesses((prev) =>
+                      prev.some((x) => x.id === c.id)
+                        ? prev
+                        : [...prev, { ...c, category: "YARN_FABRIC" }]
+                    );
+                    setForm((prev) => ({ ...prev, processId: c.id }));
+                  },
+                }}
+              />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Process</label>
-              <select value={form.processId} onChange={(e) => setForm({ ...form, processId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value={0}>Select Process...</option>
-                {processes.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Party / Job Worker *</label>
+              <SmartSelect
+                value={form.partyId}
+                allowEmpty={false}
+                placeholder="Select Party..."
+                options={filterQuotationParties(parties, processes, form.processId).map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                }))}
+                onChange={(val) => setForm({ ...form, partyId: Number(val) })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Order Ref</label>
-              <select value={form.orderId} onChange={(e) => setForm({ ...form, orderId: Number(e.target.value) })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm">
-                <option value={0}>General / All Orders</option>
-                {orders.map((o) => <option key={o.id} value={o.id}>{o.orderNo}</option>)}
-              </select>
+              <SmartSelect
+                value={form.orderId}
+                emptyOptionLabel="General / All Orders"
+                placeholder="General / All Orders"
+                options={orders.map(orderToSmartOption)}
+                onChange={(val) => setForm({ ...form, orderId: Number(val) || 0 })}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Date</label>
@@ -168,28 +213,74 @@ export default function RateQuotationsPage() {
               <button type="button" onClick={() => setForm({ ...form, items: [...form.items, { fabricId: 0, yarnCountId: 0, rate: "", provRate: "", perUnit: 1 }] })} className="text-xs font-medium text-blue-700">+ Add Line</button>
             </div>
             {form.items.map((item, idx) => (
-              <div key={idx} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div key={idx} className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_0.8fr_0.8fr_auto] gap-2 items-end">
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Fabric</label>
-                  <select value={item.fabricId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, fabricId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
-                    <option value={0}>Select Fabric...</option>
-                    {fabrics.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-                  </select>
+                  <SmartSelect
+                    compact
+                    value={item.fabricId}
+                    emptyOptionLabel="None"
+                    placeholder="Select Fabric..."
+                    options={orderFabrics.map((f) => ({ value: f.id, label: f.name }))}
+                    onChange={(val) => {
+                      const n = [...form.items];
+                      n[idx] = { ...item, fabricId: Number(val) || 0 };
+                      setForm({ ...form, items: n });
+                    }}
+                    quickAdd={{
+                      catalogType: "fabrics",
+                      placeholderLabel: "fabric",
+                      onCreated: (c) => {
+                        setFabrics((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                        const n = [...form.items];
+                        n[idx] = { ...item, fabricId: c.id };
+                        setForm({ ...form, items: n });
+                      },
+                    }}
+                  />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Yarn Count</label>
-                  <select value={item.yarnCountId} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, yarnCountId: Number(e.target.value) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs">
-                    <option value={0}>Select Count...</option>
-                    {yarnCounts.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
-                  </select>
+                  <SmartSelect
+                    compact
+                    value={item.yarnCountId}
+                    emptyOptionLabel="None"
+                    placeholder="Select Count..."
+                    options={yarnCounts.map((y) => ({ value: y.id, label: y.name }))}
+                    onChange={(val) => {
+                      const n = [...form.items];
+                      n[idx] = { ...item, yarnCountId: Number(val) || 0 };
+                      setForm({ ...form, items: n });
+                    }}
+                    quickAdd={{
+                      catalogType: "yarn_counts",
+                      placeholderLabel: "yarn count",
+                      onCreated: (c) => {
+                        setYarnCounts((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                        const n = [...form.items];
+                        n[idx] = { ...item, yarnCountId: c.id };
+                        setForm({ ...form, items: n });
+                      },
+                    }}
+                  />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Rate (₹) *</label>
-                  <input type="number" step="0.01" required placeholder="e.g. 28.00" value={item.rate} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, rate: e.target.value }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                  <input type="number" step="0.01" required placeholder="e.g. 28.00" value={item.rate} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, rate: sanitizeNumericInput(e.target.value, true) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Provisional Rate (₹)</label>
-                  <input type="number" step="0.01" placeholder="e.g. 30.00" value={item.provRate} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, provRate: e.target.value }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                  <input type="number" step="0.01" placeholder="e.g. 30.00" value={item.provRate} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, provRate: sanitizeNumericInput(e.target.value, true) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+                </div>
+                <div className="pb-1">
+                  <button
+                    type="button"
+                    title="Delete Line"
+                    onClick={() => setForm({ ...form, items: form.items.filter((_, i) => i !== idx) })}
+                    className="text-slate-400 hover:text-red-600 cursor-pointer p-1"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
               </div>
             ))}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -33,8 +33,12 @@ import {
   Wallet,
   Sun,
   Moon,
+  Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CommandPalette } from "@/components/CommandPalette";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 export interface NavUser {
   id: number;
@@ -56,7 +60,7 @@ const NAV_SECTIONS = [
     label: "Overview",
     items: [
       { href: "/", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/dcs", label: "Delivery Challans (All)", icon: Truck },
+      { href: "/dcs", label: "Delivery Challans", icon: Truck },
       { href: "/reports", label: "Reports & Excel", icon: FileSpreadsheet },
     ],
   },
@@ -130,7 +134,7 @@ const NAV_SECTIONS = [
   {
     label: "Administration",
     items: [
-      { href: "/admin/company", label: "Company & Financial Year", icon: Factory },
+      { href: "/admin/company", label: "Company & FY", icon: Factory },
       { href: "/admin/users", label: "Users & RBAC", icon: ShieldCheck },
       { href: "/admin/audit", label: "Audit Trail", icon: History },
       { href: "/admin/backups", label: "Backups", icon: DatabaseBackup },
@@ -146,6 +150,23 @@ const MOBILE_BOTTOM_TABS = [
   { href: "/reports", label: "Reports", icon: FileSpreadsheet },
 ];
 
+function findActiveMatch(pathname: string, companyName: string) {
+  for (const sec of NAV_SECTIONS) {
+    for (const item of sec.items) {
+      if (isHrefActive(pathname, item.href)) {
+        return { section: sec.label, label: item.label, href: item.href };
+      }
+    }
+  }
+  return { section: "Workspace", label: companyName, href: "/" };
+}
+
+function isHrefActive(pathname: string, href: string) {
+  return href === "/"
+    ? pathname === "/"
+    : pathname === href || pathname.startsWith(`${href}/`);
+}
+
 function subscribeTheme(callback: () => void) {
   window.addEventListener("erp-theme-change", callback);
   return () => window.removeEventListener("erp-theme-change", callback);
@@ -153,6 +174,13 @@ function subscribeTheme(callback: () => void) {
 
 function getThemeSnapshot() {
   return document.documentElement.classList.contains("dark");
+}
+
+function getInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "U";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 export function AppShell({
@@ -164,9 +192,60 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const isDark = useSyncExternalStore(subscribeTheme, getThemeSnapshot, () => false);
+  const desktopNavRef = useRef<HTMLDivElement>(null);
+  const drawerNavRef = useRef<HTMLDivElement>(null);
 
-  function toggleTheme() {
+  const flatNavItems = useMemo(
+    () =>
+      NAV_SECTIONS.flatMap((sec) =>
+        sec.items.map((item) => ({ section: sec.label, ...item }))
+      ),
+    []
+  );
+
+  const activeMatch = findActiveMatch(pathname, companyName);
+
+  // Scroll active item into view when route changes
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const activeEl = desktopNavRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+      activeEl?.scrollIntoView({ block: "nearest" });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [pathname]);
+
+  // Global Ctrl+K / Cmd+K quick navigation shortcut
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      } else if (e.key === "Escape" && drawerOpen) {
+        setDrawerOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
+
+  // Lock body scroll while mobile drawer is open
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const timer = setTimeout(() => {
+      const activeEl = drawerNavRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+      activeEl?.scrollIntoView({ block: "nearest" });
+    }, 60);
+    return () => {
+      clearTimeout(timer);
+      document.body.style.overflow = prev;
+    };
+  }, [drawerOpen]);
+
+  const toggleTheme = useCallback(() => {
     const nextDark = !document.documentElement.classList.contains("dark");
     document.documentElement.classList.toggle("dark", nextDark);
     try {
@@ -175,7 +254,7 @@ export function AppShell({
       // ignore storage errors
     }
     window.dispatchEvent(new Event("erp-theme-change"));
-  }
+  }, []);
 
   async function handleLogout() {
     await fetch("/api/v1/auth/logout", { method: "POST" });
@@ -185,41 +264,42 @@ export function AppShell({
 
   function renderNavLinks(onClick?: () => void) {
     return (
-      <nav className="px-3 py-3 space-y-3">
+      <nav aria-label="Main navigation" className="flex flex-col gap-3 px-2.5 py-3">
         {NAV_SECTIONS.map((section, idx) => (
           <div
             key={section.label}
             className={cn(
-              idx > 0 && "pt-3 border-t border-slate-100 dark:border-zinc-800/80"
+              "flex flex-col gap-0.5",
+              idx > 0 && "pt-3 border-t border-sidebar-border/70"
             )}
           >
-            <p className="px-2.5 mb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-zinc-500">
+            <p className="px-2.5 mb-1 text-[10px] font-semibold uppercase tracking-wider text-sidebar-muted">
               {section.label}
             </p>
-            <div className="space-y-0.5">
+            <div className="flex flex-col gap-0.5">
               {section.items.map((item) => {
                 const Icon = item.icon;
-                const active =
-                  item.href === "/"
-                    ? pathname === "/"
-                    : pathname === item.href || pathname.startsWith(`${item.href}/`);
+                const active = isHrefActive(pathname, item.href);
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     onClick={onClick}
+                    aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex items-center justify-between rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors",
+                      "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors",
                       active
-                        ? "bg-slate-900 text-white dark:bg-zinc-800 dark:text-white"
-                        : "text-slate-700 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800/60"
+                        ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold"
+                        : "font-medium text-sidebar-foreground hover:bg-accent/60 hover:text-foreground"
                     )}
                   >
-                    <span className="flex items-center gap-2.5 truncate">
-                      <Icon className="h-3.5 w-3.5 shrink-0 opacity-80" />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                    {active && <ChevronRight className="h-3.5 w-3.5 opacity-70 shrink-0" />}
+                    <Icon
+                      className={cn(
+                        "size-4 shrink-0",
+                        active ? "text-sidebar-accent-foreground" : "text-sidebar-muted"
+                      )}
+                    />
+                    <span className="truncate">{item.label}</span>
                   </Link>
                 );
               })}
@@ -231,146 +311,244 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-slate-50 dark:bg-zinc-950">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-background text-foreground">
       {/* Desktop Sidebar */}
-      <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
-        <div className="flex h-14 items-center justify-between border-b border-slate-200 dark:border-zinc-800 px-4">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 dark:bg-zinc-800 text-white">
-              <Factory className="h-4 w-4" />
+      <aside className="no-print hidden lg:flex lg:w-60 lg:flex-col lg:fixed lg:inset-y-0 border-r border-sidebar-border bg-sidebar">
+        <div className="flex h-12 items-center gap-2.5 border-b border-sidebar-border px-3.5 shrink-0">
+          <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+            <Factory className="size-4" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-semibold tracking-tight text-foreground leading-tight">
+              {companyName}
+            </div>
+          </div>
+        </div>
+
+        <div ref={desktopNavRef} className="flex-1 overflow-y-auto">
+          {renderNavLinks()}
+        </div>
+
+        <div className="border-t border-sidebar-border p-2.5 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <div
+              aria-hidden="true"
+              className="flex size-7 shrink-0 items-center justify-center rounded-md bg-secondary text-[11px] font-semibold text-secondary-foreground"
+            >
+              {getInitials(user.fullName)}
             </div>
             <div className="min-w-0">
-              <div className="truncate text-sm font-bold text-slate-900 dark:text-zinc-100">
-                {companyName}
-              </div>
-              <div className="text-[11px] font-medium text-blue-700 dark:text-zinc-400">
-                {activeFyLabel}
-              </div>
+              <p className="truncate text-xs font-semibold text-foreground leading-tight">
+                {user.fullName}
+              </p>
+              <p className="truncate text-[11px] text-sidebar-muted leading-tight">
+                @{user.username}
+              </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
-            aria-label="Toggle dark mode"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer"
-          >
-            {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto">{renderNavLinks()}</div>
-        <div className="border-t border-slate-200 dark:border-zinc-800 p-3 flex items-center justify-between">
-          <div className="min-w-0">
-            <p className="truncate text-xs font-semibold text-slate-900 dark:text-zinc-100">
-              {user.fullName}
-            </p>
-            <p className="truncate text-[11px] text-slate-500 dark:text-zinc-400">
-              @{user.username}
-            </p>
-          </div>
-          <button
+          <Button
+            variant="ghost"
+            size="icon-xs"
             onClick={handleLogout}
             title="Sign out"
-            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer"
+            aria-label="Sign out"
+            className="text-sidebar-muted hover:text-foreground shrink-0"
           >
-            <LogOut className="h-4 w-4" />
-          </button>
+            <LogOut />
+          </Button>
         </div>
       </aside>
 
-      {/* Mobile Header */}
-      <header className="no-print lg:hidden sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4">
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={() => setDrawerOpen(true)}
-            className="rounded-lg p-2 -ml-2 text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800"
-            aria-label="Open menu"
+      {/* Desktop Top Bar */}
+      <header className="no-print hidden lg:flex fixed top-0 right-0 left-60 z-20 h-12 items-center justify-between gap-4 border-b border-border bg-card/95 backdrop-blur-sm px-6">
+        <div className="flex items-center gap-1.5 text-xs min-w-0">
+          <span className="text-muted-foreground truncate">{activeMatch.section}</span>
+          <ChevronRight className="size-3.5 text-muted-foreground/70 shrink-0" />
+          <span
+            className={cn(
+              "truncate",
+              pathname.endsWith("/new") || pathname.endsWith("/print") || pathname.endsWith("/form-jj")
+                ? "text-muted-foreground"
+                : "font-medium text-foreground"
+            )}
           >
-            <Menu className="h-5 w-5" />
+            {activeMatch.label}
+          </span>
+          {pathname.endsWith("/new") && (
+            <>
+              <ChevronRight className="size-3.5 text-muted-foreground/70 shrink-0" />
+              <span className="font-medium text-foreground truncate">New Entry</span>
+            </>
+          )}
+          {(pathname.endsWith("/print") || pathname.endsWith("/form-jj")) && (
+            <>
+              <ChevronRight className="size-3.5 text-muted-foreground/70 shrink-0" />
+              <span className="font-medium text-foreground truncate">Print Preview</span>
+            </>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="flex h-8 w-56 items-center justify-between gap-2 rounded-md border border-input bg-background px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground cursor-pointer"
+          >
+            <span className="flex items-center gap-1.5 truncate">
+              <Search className="size-3.5 shrink-0" />
+              <span>Quick jump...</span>
+            </span>
+            <kbd className="rounded border border-border bg-card px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground leading-none">
+              Ctrl K
+            </kbd>
           </button>
-          <div>
-            <div className="text-sm font-bold text-slate-900 dark:text-zinc-100 leading-tight">
+
+          <Badge variant="outline" className="h-6 font-medium text-muted-foreground">
+            {activeFyLabel}
+          </Badge>
+
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={toggleTheme}
+            title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            aria-label={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            className="text-muted-foreground hover:text-foreground"
+          >
+            {isDark ? <Sun /> : <Moon />}
+          </Button>
+        </div>
+      </header>
+
+      {/* Mobile Header */}
+      <header className="no-print lg:hidden sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-border bg-card px-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Open navigation menu"
+          >
+            <Menu />
+          </Button>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold text-foreground leading-tight">
               {companyName}
             </div>
-            <div className="text-[11px] font-medium text-blue-700 dark:text-zinc-400">
+            <div className="truncate text-[11px] font-medium text-muted-foreground leading-tight">
               {activeFyLabel}
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
+        <div className="flex items-center gap-1 shrink-0">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Search screens"
+          >
+            <Search />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
             onClick={toggleTheme}
-            aria-label="Toggle dark mode"
-            className="rounded-lg border border-slate-200 dark:border-zinc-700 p-1.5 text-slate-700 dark:text-zinc-200"
+            aria-label={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
           >
-            {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </button>
-          <button
-            onClick={handleLogout}
-            className="flex items-center gap-1 rounded-lg border border-slate-200 dark:border-zinc-700 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-zinc-200"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            Exit
-          </button>
+            {isDark ? <Sun /> : <Moon />}
+          </Button>
         </div>
       </header>
 
       {/* Mobile Drawer */}
       {drawerOpen && (
-        <div className="no-print fixed inset-0 z-50 lg:hidden flex">
+        <div className="no-print fixed inset-0 z-50 lg:hidden flex" role="dialog" aria-modal="true" aria-label="Navigation menu">
           <div
-            className="fixed inset-0 bg-black/50"
+            className="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
             onClick={() => setDrawerOpen(false)}
           />
-          <div className="relative w-72 max-w-[85vw] bg-white dark:bg-zinc-900 h-full flex flex-col shadow-xl">
-            <div className="flex h-14 items-center justify-between border-b border-slate-200 dark:border-zinc-800 px-4">
-              <span className="font-bold text-slate-900 dark:text-zinc-100">{companyName}</span>
-              <button
+          <div className="relative w-72 max-w-[85vw] bg-sidebar border-r border-sidebar-border h-full flex flex-col shadow-2xl">
+            <div className="flex h-14 items-center justify-between border-b border-sidebar-border px-3.5 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+                  <Factory className="size-4" />
+                </div>
+                <span className="truncate font-semibold text-sm text-foreground">
+                  {companyName}
+                </span>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon-sm"
                 onClick={() => setDrawerOpen(false)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                aria-label="Close navigation menu"
               >
-                <X className="h-5 w-5" />
-              </button>
+                <X />
+              </Button>
             </div>
-            <div className="flex-1 overflow-y-auto">
+            <div ref={drawerNavRef} className="flex-1 overflow-y-auto">
               {renderNavLinks(() => setDrawerOpen(false))}
             </div>
-            <div className="border-t border-slate-200 dark:border-zinc-800 p-3 text-xs text-slate-600 dark:text-zinc-400">
-              Signed in as <span className="font-semibold">{user.fullName}</span>
+            <div className="border-t border-sidebar-border p-3 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <div
+                  aria-hidden="true"
+                  className="flex size-7 shrink-0 items-center justify-center rounded-md bg-secondary text-[11px] font-semibold text-secondary-foreground"
+                >
+                  {getInitials(user.fullName)}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-foreground">{user.fullName}</p>
+                  <p className="truncate text-[11px] text-sidebar-muted">@{user.username}</p>
+                </div>
+              </div>
+              <Button variant="outline" size="xs" onClick={handleLogout}>
+                <LogOut data-icon="inline-start" />
+                Exit
+              </Button>
             </div>
           </div>
         </div>
       )}
 
       {/* Main Content */}
-      <main className="flex-1 lg:pl-64 pb-20 lg:pb-8">
-        <div className="mx-auto max-w-7xl p-4 sm:p-6">{children}</div>
+      <main className="flex-1 min-w-0 lg:pl-60 lg:pt-12 pb-20 lg:pb-8">
+        <div className="mx-auto max-w-[1440px] p-4 sm:p-6">{children}</div>
       </main>
 
       {/* Mobile Bottom Nav */}
-      <nav className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 grid grid-cols-5">
+      <nav
+        aria-label="Quick navigation"
+        className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-card/95 backdrop-blur-sm grid grid-cols-5 pb-[env(safe-area-inset-bottom)]"
+      >
         {MOBILE_BOTTOM_TABS.map((tab) => {
           const Icon = tab.icon;
           const active =
-            tab.href === "/"
-              ? pathname === "/"
-              : pathname.startsWith(tab.href);
+            tab.href === "/" ? pathname === "/" : pathname.startsWith(tab.href);
           return (
             <Link
               key={tab.href}
               href={tab.href}
+              aria-current={active ? "page" : undefined}
               className={cn(
-                "flex flex-col items-center justify-center py-2 text-[11px] font-medium",
-                active ? "text-blue-700 dark:text-zinc-100" : "text-slate-500 dark:text-zinc-500"
+                "flex min-h-[52px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors",
+                active ? "text-primary font-semibold" : "text-muted-foreground"
               )}
             >
-              <Icon className="h-4 w-4 mb-0.5" />
-              {tab.label}
+              <Icon className="size-4" />
+              <span>{tab.label}</span>
             </Link>
           );
         })}
       </nav>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        navItems={flatNavItems}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
+      />
     </div>
   );
 }

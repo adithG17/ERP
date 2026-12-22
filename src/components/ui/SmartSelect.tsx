@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown, Loader2, Plus, Search } from "lucide-react";
 import { appToast } from "./ToastProvider";
 import { cn } from "@/lib/utils";
@@ -20,6 +20,9 @@ export interface QuickAddConfig {
 }
 
 interface SmartSelectProps {
+  id?: string;
+  "aria-label"?: string;
+  "aria-invalid"?: boolean;
   value: string | number | null | undefined;
   options: SmartSelectOption[];
   onChange: (value: string | number) => void;
@@ -33,6 +36,9 @@ interface SmartSelectProps {
 }
 
 export function SmartSelect({
+  id,
+  "aria-label": ariaLabel,
+  "aria-invalid": ariaInvalid,
   value,
   options,
   onChange,
@@ -44,6 +50,7 @@ export function SmartSelect({
   compact = false,
   quickAdd,
 }: SmartSelectProps) {
+  const listboxId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
@@ -58,9 +65,13 @@ export function SmartSelect({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   const selected = options.find(
-    (o) => String(o.value) === String(value ?? "") && String(value ?? "") !== "" && String(value ?? "") !== "0"
+    (o) =>
+      String(o.value) === String(value ?? "") &&
+      String(value ?? "") !== "" &&
+      String(value ?? "") !== "0"
   );
 
   const trimmed = query.trim();
@@ -84,10 +95,11 @@ export function SmartSelect({
     const r = el.getBoundingClientRect();
     const spaceBelow = window.innerHeight - r.bottom;
     const openUp = spaceBelow < 260 && r.top > 260;
+    const width = Math.max(r.width, 220);
     setRect({
       top: openUp ? r.top - 4 : r.bottom + 4,
-      left: Math.min(r.left, Math.max(8, window.innerWidth - Math.max(r.width, 250) - 8)),
-      width: Math.max(r.width, 230),
+      left: Math.min(r.left, Math.max(8, window.innerWidth - width - 8)),
+      width: Math.min(width, window.innerWidth - 16),
       openUp,
     });
   }
@@ -112,16 +124,24 @@ export function SmartSelect({
       }
       setOpen(false);
     }
-    function onWinResize() {
+    function onWinChange() {
       computePosition();
     }
     document.addEventListener("mousedown", onDocClick);
-    window.addEventListener("resize", onWinResize);
+    window.addEventListener("resize", onWinChange);
+    window.addEventListener("scroll", onWinChange, true);
     return () => {
       document.removeEventListener("mousedown", onDocClick);
-      window.removeEventListener("resize", onWinResize);
+      window.removeEventListener("resize", onWinChange);
+      window.removeEventListener("scroll", onWinChange, true);
     };
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !listRef.current) return;
+    const el = listRef.current.querySelector<HTMLElement>(`[data-opt-idx="${activeIdx}"]`);
+    el?.scrollIntoView({ block: "nearest" });
+  }, [activeIdx, open]);
 
   function pick(val: string | number) {
     onChange(val);
@@ -202,38 +222,45 @@ export function SmartSelect({
   }
 
   return (
-    <div className={cn("relative", className)}>
+    <div className={cn("relative min-w-0", className)}>
       <button
+        id={id}
         ref={triggerRef}
         type="button"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={open ? listboxId : undefined}
+        aria-haspopup="listbox"
+        aria-label={ariaLabel}
+        aria-invalid={ariaInvalid}
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
         className={cn(
-          "w-full flex items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white text-left transition-colors focus:outline-none focus:ring-2 focus:ring-slate-400/40 dark:bg-zinc-900 dark:border-zinc-700 cursor-pointer disabled:opacity-50",
-          compact ? "px-2 py-1 text-xs min-h-[28px]" : "px-2.5 py-2 text-sm min-h-[38px]"
+          "flex w-full items-center justify-between gap-2 rounded-md border border-input bg-card text-left text-foreground shadow-xs transition-colors cursor-pointer hover:bg-muted/30 focus-visible:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive",
+          compact ? "h-8 px-2 text-xs" : "h-9 px-3 text-sm"
         )}
       >
         <span className="truncate flex-1">
           {selected ? (
-            <span className="font-medium text-slate-900 dark:text-zinc-100">
+            <span className="font-medium text-foreground">
               {selected.label}
               {selected.sublabel && !compact ? (
-                <span className="ml-1.5 text-[11px] font-normal text-slate-500 dark:text-zinc-400">
+                <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
                   • {selected.sublabel}
                 </span>
               ) : null}
             </span>
           ) : (
-            <span className="text-slate-400 dark:text-zinc-500">
-              {emptyOptionLabel ?? placeholder}
+            <span className="text-muted-foreground">
+              {compact && !emptyOptionLabel ? "—" : emptyOptionLabel ?? placeholder}
             </span>
           )}
         </span>
         <ChevronDown
           className={cn(
-            "shrink-0 text-slate-400 transition-transform",
-            compact ? "h-3.5 w-3.5" : "h-4 w-4",
+            "shrink-0 text-muted-foreground transition-transform duration-150",
+            compact ? "size-3.5" : "size-4",
             open && "rotate-180"
           )}
         />
@@ -249,10 +276,10 @@ export function SmartSelect({
             left: rect.left,
             width: rect.width,
           }}
-          className="z-[110] rounded-xl border border-slate-200 bg-white shadow-xl dark:bg-zinc-900 dark:border-zinc-700 overflow-hidden"
+          className="z-[110] rounded-lg border border-border bg-popover text-popover-foreground shadow-xl overflow-hidden"
         >
-          <div className="flex items-center gap-2 border-b border-slate-100 dark:border-zinc-800 px-2.5 py-2">
-            <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+          <div className="flex items-center gap-2 border-b border-border px-2.5 py-2">
+            <Search className="size-3.5 text-muted-foreground shrink-0" />
             <input
               ref={searchRef}
               value={query}
@@ -262,22 +289,27 @@ export function SmartSelect({
               }}
               onKeyDown={handleSearchKeyDown}
               placeholder={
-                quickAdd
-                  ? "Search or type new to add..."
-                  : "Search options..."
+                quickAdd ? "Search or type new to add..." : "Search options..."
               }
-              className="w-full bg-transparent text-xs text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 focus:outline-none border-0 p-0"
+              className="w-full bg-transparent text-xs text-popover-foreground placeholder:text-muted-foreground focus:outline-none border-0 p-0"
             />
           </div>
 
-          <ul className="max-h-56 overflow-y-auto py-1 text-xs">
+          <ul
+            ref={listRef}
+            id={listboxId}
+            role="listbox"
+            className="max-h-56 overflow-y-auto py-1 text-xs"
+          >
             {allowEmpty && emptyOptionLabel && !normQuery && (
               <li
+                role="option"
+                aria-selected={!selected}
                 onMouseDown={(e) => {
                   e.preventDefault();
                   pick(typeof value === "number" ? 0 : "");
                 }}
-                className="cursor-pointer px-3 py-1.5 text-slate-500 hover:bg-slate-50 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                className="cursor-pointer px-3 py-1.5 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
               >
                 {emptyOptionLabel}
               </li>
@@ -289,39 +321,42 @@ export function SmartSelect({
               return (
                 <li
                   key={`${opt.value}-${idx}`}
+                  data-opt-idx={idx}
+                  role="option"
+                  aria-selected={isSelected}
                   onMouseDown={(e) => {
                     e.preventDefault();
                     pick(opt.value);
                   }}
                   onMouseEnter={() => setActiveIdx(idx)}
                   className={cn(
-                    "cursor-pointer px-3 py-1.5 flex items-center justify-between gap-2",
+                    "cursor-pointer px-3 py-1.5 flex items-center justify-between gap-2 transition-colors",
                     isActive
-                      ? "bg-slate-100 text-slate-900 dark:bg-zinc-800 dark:text-white"
-                      : "text-slate-700 hover:bg-slate-50 dark:text-zinc-300 dark:hover:bg-zinc-800/60"
+                      ? "bg-accent text-accent-foreground"
+                      : "text-popover-foreground hover:bg-accent/60"
                   )}
                 >
                   <div className="min-w-0">
                     <div className="truncate font-medium">{opt.label}</div>
                     {opt.sublabel && (
-                      <div className="truncate text-[10px] text-slate-500 dark:text-zinc-400">
+                      <div className="truncate text-[10px] text-muted-foreground">
                         {opt.sublabel}
                       </div>
                     )}
                   </div>
-                  {isSelected && <Check className="h-3.5 w-3.5 shrink-0 opacity-80" />}
+                  {isSelected && <Check className="size-3.5 shrink-0 text-primary" />}
                 </li>
               );
             })}
 
             {filtered.length === 0 && !quickAdd && (
-              <li className="px-3 py-3 text-center text-slate-400 dark:text-zinc-500">
+              <li className="px-3 py-3 text-center text-muted-foreground">
                 No matching items
               </li>
             )}
 
             {quickAdd && trimmed && !exactExists && (
-              <li className="border-t border-slate-100 dark:border-zinc-800 mt-1 pt-1 px-1.5">
+              <li className="border-t border-border mt-1 pt-1 px-1.5">
                 <button
                   type="button"
                   disabled={creating}
@@ -329,12 +364,12 @@ export function SmartSelect({
                     e.preventDefault();
                     void handleQuickAdd();
                   }}
-                  className="w-full flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:text-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                  className="w-full flex items-center gap-1.5 rounded-md px-2.5 py-2 text-left text-xs font-semibold text-link hover:bg-accent cursor-pointer"
                 >
                   {creating ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                    <Loader2 className="size-3.5 animate-spin shrink-0" />
                   ) : (
-                    <Plus className="h-3.5 w-3.5 shrink-0" />
+                    <Plus className="size-3.5 shrink-0" />
                   )}
                   <span className="truncate">
                     Add &ldquo;{trimmed}&rdquo; to {quickAdd.placeholderLabel ?? "Master Data"}

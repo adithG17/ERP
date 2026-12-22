@@ -46,3 +46,18 @@ export function sanitizeNumericInput(raw: string, allowDecimal = true): string {
   cleaned = cleaned.replace(/^0+(?=\d)/, "");
   return cleaned;
 }
+
+const ERP_LABEL_ACRONYMS = new Set(["GRN", "PO", "DC", "WIP", "CMT", "QC", "AQL", "TDS", "GST", "PF", "ESI", "OT", "HR", "PMS"]);
+
+export function formatErpLabel(value: string | null | undefined): string {
+  if (!value) return "—";
+  return value
+    .split("_")
+    .filter(Boolean)
+    .map((part) =>
+      ERP_LABEL_ACRONYMS.has(part.toUpperCase())
+        ? part.toUpperCase()
+        : part.charAt(0).toUpperCase() + part.slice(1).toLowerCase()
+    )
+    .join(" ");
+}

@@ -1,9 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
-import { Lock, User, Factory, Loader2 } from "lucide-react";
+import { Lock, User, Factory, Loader2, AlertCircle, Sun, Moon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Field, FieldLabel } from "@/components/ui/label";
+import { Card, CardContent } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+
+function subscribeTheme(callback: () => void) {
+  window.addEventListener("erp-theme-change", callback);
+  return () => window.removeEventListener("erp-theme-change", callback);
+}
+
+function getThemeSnapshot() {
+  return document.documentElement.classList.contains("dark");
+}
 
 function LoginForm() {
   const router = useRouter();
@@ -12,6 +25,18 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const isDark = useSyncExternalStore(subscribeTheme, getThemeSnapshot, () => false);
+
+  function toggleTheme() {
+    const nextDark = !document.documentElement.classList.contains("dark");
+    document.documentElement.classList.toggle("dark", nextDark);
+    try {
+      localStorage.setItem("garment_erp_theme", nextDark ? "dark" : "light");
+    } catch {
+      // ignore storage errors
+    }
+    window.dispatchEvent(new Event("erp-theme-change"));
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -25,7 +50,7 @@ function LoginForm() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? "Login failed");
+        setError(data.error ?? "Invalid username or password.");
         setLoading(false);
         return;
       }
@@ -33,89 +58,104 @@ function LoginForm() {
       router.push(next);
       router.refresh();
     } catch {
-      setError("Unable to reach server.");
+      setError("Unable to reach the server. Check your connection and try again.");
       setLoading(false);
     }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 dark:bg-zinc-800 text-white">
-            <Factory className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">Garment ERP</h1>
-            <p className="text-xs text-slate-500">Sign in to continue</p>
-          </div>
-        </div>
-
-        {error && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Username
-            </label>
-            <div className="relative">
-              <User className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                required
-                autoFocus
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="e.g. admin"
-                className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2.5 text-sm focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Password
-            </label>
-            <div className="relative">
-              <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-              <input
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2.5 text-sm focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
-          >
-            {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-            Sign In
-          </button>
-        </form>
-
-        <p className="mt-5 text-center text-xs text-slate-400">
-          LAN &amp; Tailscale Secure Access • Single-Unit Mode
-        </p>
+    <div className="relative min-h-screen flex flex-col items-center justify-center bg-background p-4">
+      <div className="fixed top-4 right-4">
+        <Button
+          variant="outline"
+          size="icon-sm"
+          onClick={toggleTheme}
+          aria-label={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+        >
+          {isDark ? <Sun /> : <Moon />}
+        </Button>
       </div>
+
+      <Card className="w-full max-w-sm shadow-sm">
+        <CardContent className="p-6 sm:p-7 flex flex-col gap-6">
+          <div className="flex items-center gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+              <Factory className="size-5" />
+            </div>
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <h1 className="text-base font-semibold tracking-tight text-foreground">
+                Garment ERP
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                Sign in with your staff account
+              </p>
+            </div>
+          </div>
+
+          {error && (
+            <Alert variant="destructive">
+              <AlertCircle />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <Field>
+              <FieldLabel htmlFor="login-username">Username</FieldLabel>
+              <div className="relative">
+                <User className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+                <Input
+                  id="login-username"
+                  type="text"
+                  required
+                  autoFocus
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Enter username"
+                  aria-invalid={Boolean(error)}
+                  className="pl-9 h-10"
+                />
+              </div>
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor="login-password">Password</FieldLabel>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+                <Input
+                  id="login-password"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter password"
+                  aria-invalid={Boolean(error)}
+                  className="pl-9 h-10"
+                />
+              </div>
+            </Field>
+
+            <Button type="submit" size="lg" disabled={loading} className="w-full mt-1">
+              {loading && <Loader2 className="animate-spin" data-icon="inline-start" />}
+              Sign In
+            </Button>
+          </form>
+
+          <p className="text-center text-xs text-muted-foreground">
+            LAN &amp; Tailscale Secure Access · Single-Unit Mode
+          </p>
+        </CardContent>
+      </Card>
     </div>
   );
 }
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-100" />}>
+    <Suspense fallback={<div className="min-h-screen bg-background" />}>
       <LoginForm />
     </Suspense>
   );

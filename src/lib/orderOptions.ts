@@ -4,7 +4,8 @@ import type { SmartSelectOption } from "@/components/ui/SmartSelect";
 export interface OrderOptionItem {
   id: number;
   orderNo: string;
-  styleNo?: string;
+  styleNo?: string | null;
+  buyerCode?: string | null;
   buyerName?: string | null;
   deliveryDate?: string;
   totalOrderQty?: number;
@@ -12,10 +13,36 @@ export interface OrderOptionItem {
   consumptionFabricIds?: number[];
 }
 
+export interface OrderRefLike {
+  buyerCode?: string | null;
+  buyerName?: string | null;
+  styleNo?: string | null;
+  orderNo?: string | null;
+}
+
+export function formatOrderDisplay(
+  o: OrderRefLike | null | undefined,
+  fallback = "—"
+): string {
+  if (!o) return fallback;
+  const buyer = o.buyerCode?.trim() || o.buyerName?.trim() || "";
+  const style = o.styleNo?.trim() || "";
+  if (buyer && style) return `${buyer} · ${style}`;
+  if (style) return style;
+  if (buyer) return buyer;
+  return o.orderNo?.trim() || fallback;
+}
+
+export function orderSearchText(o: OrderRefLike | null | undefined): string {
+  if (!o) return "";
+  return `${o.buyerCode ?? ""} ${o.buyerName ?? ""} ${o.styleNo ?? ""} ${o.orderNo ?? ""}`.toLowerCase();
+}
+
 export function orderToSmartOption(o: OrderOptionItem): SmartSelectOption {
+  const primary = formatOrderDisplay(o, o.orderNo);
   const parts: string[] = [];
-  if (o.buyerName) parts.push(o.buyerName);
-  if (o.styleNo) parts.push(o.styleNo);
+  if (o.orderNo && primary !== o.orderNo) parts.push(o.orderNo);
+  if (o.buyerName && o.buyerCode && o.buyerName !== o.buyerCode) parts.push(o.buyerName);
   if (typeof o.totalOrderQty === "number" && o.totalOrderQty > 0) {
     parts.push(`${o.totalOrderQty} pcs`);
   }
@@ -26,9 +53,9 @@ export function orderToSmartOption(o: OrderOptionItem): SmartSelectOption {
 
   return {
     value: o.id,
-    label: o.orderNo,
-    sublabel: parts.join(" • ") || undefined,
-    keywords: `${o.orderNo} ${o.buyerName ?? ""} ${o.styleNo ?? ""}`,
+    label: primary,
+    sublabel: parts.join(" · ") || undefined,
+    keywords: `${o.buyerCode ?? ""} ${o.styleNo ?? ""} ${o.buyerName ?? ""} ${o.orderNo}`,
   };
 }
 

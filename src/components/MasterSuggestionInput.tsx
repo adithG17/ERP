@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
 
 export interface SuggestionOption {
   id: number;
@@ -13,6 +14,7 @@ export function normalizeSuggestionText(value: string): string {
 }
 
 interface MasterSuggestionInputProps {
+  id?: string;
   value: string;
   options: SuggestionOption[];
   onChange: (nextValue: string, matchedId: number) => void;
@@ -23,14 +25,16 @@ interface MasterSuggestionInputProps {
 }
 
 export function MasterSuggestionInput({
+  id,
   value,
   options,
   onChange,
   placeholder = "Type to search or enter...",
   required = false,
   className = "",
-  inputClassName = "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm",
+  inputClassName,
 }: MasterSuggestionInputProps) {
+  const listId = useId();
   const [open, setOpen] = useState(false);
   const [activeIdx, setActiveIdx] = useState(-1);
   const [dropdownRect, setDropdownRect] = useState<{
@@ -39,6 +43,7 @@ export function MasterSuggestionInput({
     width: number;
   } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   const normalizedQuery = normalizeSuggestionText(value);
   const suggestions = options.filter((opt) => {
@@ -53,12 +58,19 @@ export function MasterSuggestionInput({
     const el = inputRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
+    const width = Math.max(rect.width, 180);
     setDropdownRect({
       top: rect.bottom + 4,
-      left: rect.left,
-      width: Math.max(rect.width, 180),
+      left: Math.min(rect.left, Math.max(8, window.innerWidth - width - 8)),
+      width: Math.min(width, window.innerWidth - 16),
     });
   }
+
+  useEffect(() => {
+    if (!open || activeIdx < 0 || !listRef.current) return;
+    const el = listRef.current.querySelector<HTMLElement>(`[data-idx="${activeIdx}"]`);
+    el?.scrollIntoView({ block: "nearest" });
+  }, [activeIdx, open]);
 
   function pickOption(opt: SuggestionOption) {
     onChange(opt.name, opt.id);
@@ -67,12 +79,17 @@ export function MasterSuggestionInput({
   }
 
   return (
-    <div className={`relative ${className}`}>
+    <div className={cn("relative", className)}>
       <input
+        id={id}
         ref={inputRef}
         required={required}
         value={value}
         autoComplete="off"
+        role="combobox"
+        aria-expanded={open && suggestions.length > 0}
+        aria-controls={open && suggestions.length > 0 ? listId : undefined}
+        aria-autocomplete="list"
         placeholder={placeholder}
         onFocus={() => {
           updateRect();
@@ -103,34 +120,45 @@ export function MasterSuggestionInput({
             setOpen(false);
           }
         }}
-        className={inputClassName}
+        className={cn(
+          "flex h-9 w-full rounded-md border border-input bg-card px-3 py-1.5 text-sm text-foreground shadow-xs transition-colors placeholder:text-muted-foreground/80 focus-visible:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25",
+          inputClassName
+        )}
       />
       {open && suggestions.length > 0 && dropdownRect && (
         <ul
+          ref={listRef}
+          id={listId}
+          role="listbox"
           style={{
             position: "fixed",
             top: dropdownRect.top,
             left: dropdownRect.left,
             width: dropdownRect.width,
           }}
-          className="z-50 max-h-48 overflow-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg text-sm"
+          className="z-[110] max-h-48 overflow-auto rounded-lg border border-border bg-popover py-1 text-popover-foreground shadow-xl text-sm"
         >
           {suggestions.map((opt, idx) => (
             <li
               key={opt.id}
+              data-idx={idx}
+              role="option"
+              aria-selected={idx === activeIdx}
               onMouseDown={(e) => {
                 e.preventDefault();
                 pickOption(opt);
               }}
-              className={`cursor-pointer px-3 py-1.5 ${
+              onMouseEnter={() => setActiveIdx(idx)}
+              className={cn(
+                "cursor-pointer px-3 py-1.5 text-xs transition-colors",
                 idx === activeIdx
-                  ? "bg-slate-100 text-slate-900 font-medium"
-                  : "text-slate-700 hover:bg-slate-50"
-              }`}
+                  ? "bg-accent text-accent-foreground font-medium"
+                  : "text-popover-foreground hover:bg-accent/60"
+              )}
             >
               {opt.name}
               {opt.code ? (
-                <span className="ml-1.5 text-xs text-slate-400">({opt.code})</span>
+                <span className="ml-1.5 text-[11px] text-muted-foreground">({opt.code})</span>
               ) : null}
             </li>
           ))}

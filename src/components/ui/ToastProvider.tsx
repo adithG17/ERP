@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { CheckCircle2, AlertCircle, Info, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 type ToastKind = "success" | "error" | "info";
 
@@ -68,35 +69,36 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="no-print fixed bottom-4 right-4 z-[120] flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] sm:w-96 pointer-events-none"
+        className="no-print fixed bottom-20 lg:bottom-4 right-4 z-[120] flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] sm:w-96 pointer-events-none"
       >
         {toasts.map((t) => (
           <div
             key={t.id}
-            role="status"
-            className={`pointer-events-auto flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 shadow-lg text-sm transition-all ${
-              t.kind === "success"
-                ? "bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-zinc-900 dark:border-emerald-700/60 dark:text-emerald-300"
-                : t.kind === "error"
-                  ? "bg-red-50 border-red-200 text-red-800 dark:bg-zinc-900 dark:border-red-700/60 dark:text-red-300"
-                  : "bg-white border-slate-200 text-slate-800 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-100"
-            }`}
+            role={t.kind === "error" ? "alert" : "status"}
+            className={cn(
+              "animate-toast-in pointer-events-auto flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 shadow-lg text-sm",
+              t.kind === "success" &&
+                "bg-popover border-success-border text-foreground",
+              t.kind === "error" &&
+                "bg-popover border-destructive-border text-foreground",
+              t.kind === "info" && "bg-popover border-border text-popover-foreground"
+            )}
           >
             {t.kind === "success" ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+              <CheckCircle2 className="size-4 shrink-0 mt-0.5 text-success" />
             ) : t.kind === "error" ? (
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+              <AlertCircle className="size-4 shrink-0 mt-0.5 text-destructive" />
             ) : (
-              <Info className="h-4 w-4 shrink-0 mt-0.5 text-slate-600 dark:text-zinc-400" />
+              <Info className="size-4 shrink-0 mt-0.5 text-info" />
             )}
             <span className="flex-1 text-xs font-medium leading-relaxed">{t.message}</span>
             <button
               type="button"
               onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
               aria-label="Dismiss notification"
-              className="opacity-60 hover:opacity-100 cursor-pointer shrink-0"
+              className="rounded p-0.5 text-muted-foreground hover:text-foreground hover:bg-accent cursor-pointer shrink-0 transition-colors"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="size-3.5" />
             </button>
           </div>
         ))}

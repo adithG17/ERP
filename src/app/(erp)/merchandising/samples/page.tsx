@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Save, X } from "lucide-react";
-import { formatDate } from "@/lib/utils";
+import { Plus, Save, Trash2, X } from "lucide-react";
+import { formatDate, sanitizeNumericInput } from "@/lib/utils";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface LookupOption {
   id: number;
@@ -46,8 +48,7 @@ export default function SamplesPage() {
   const [colors, setColors] = useState<LookupOption[]>([]);
   const [dias, setDias] = useState<LookupOption[]>([]);
   const [editing, setEditing] = useState<Partial<SampleOrder> | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   async function load() {
     const [sRes, bRes] = await Promise.all([
@@ -112,8 +113,6 @@ export default function SamplesPage() {
   async function saveSample(e: React.FormEvent) {
     e.preventDefault();
     if (!editing) return;
-    setMsg(null);
-    setErr(null);
 
     const isUpdate = Boolean(editing.id);
     const res = await fetch("/api/v1/merchandising/samples", {
@@ -123,10 +122,10 @@ export default function SamplesPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Failed to save sample order");
+      toast.error(data.error ?? "Failed to save sample order");
       return;
     }
-    setMsg(`${isUpdate ? "Updated" : "Created"} ${data.sample.sampleNo}`);
+    toast.success(`${isUpdate ? "Updated" : "Created"} ${data.sample.sampleNo}`);
     setEditing(null);
     await load();
   }
@@ -148,17 +147,6 @@ export default function SamplesPage() {
         </button>
       </div>
 
-      {msg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
-          {err}
-        </div>
-      )}
-
       {editing && (
         <form
           onSubmit={saveSample}
@@ -176,39 +164,33 @@ export default function SamplesPage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Buyer *</label>
-              <select
-                required
+              <SmartSelect
                 value={editing.buyerId ?? ""}
-                onChange={(e) => setEditing({ ...editing, buyerId: Number(e.target.value) })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="">Select Buyer...</option>
-                {buyers.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
+                allowEmpty={false}
+                options={buyers.map((b) => ({ value: b.id, label: b.name }))}
+                onChange={(val) => setEditing({ ...editing, buyerId: Number(val) })}
+                placeholder="Select Buyer..."
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Style</label>
-              <select
+              <SmartSelect
                 value={editing.styleId ?? ""}
-                onChange={(e) =>
-                  setEditing({
-                    ...editing,
-                    styleId: e.target.value ? Number(e.target.value) : null,
-                  })
+                emptyOptionLabel="None"
+                placeholder="Optional..."
+                options={styles.map((s) => ({ value: s.id, label: s.name }))}
+                onChange={(val) =>
+                  setEditing({ ...editing, styleId: val ? Number(val) : null })
                 }
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                <option value="">Optional...</option>
-                {styles.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+                quickAdd={{
+                  catalogType: "styles",
+                  placeholderLabel: "style",
+                  onCreated: (c) => {
+                    setStyles((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                    setEditing((prev) => (prev ? { ...prev, styleId: c.id } : prev));
+                  },
+                }}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Style Ref No</label>
@@ -230,17 +212,15 @@ export default function SamplesPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
-              <select
+              <SmartSelect
                 value={editing.status ?? "OPEN"}
-                onChange={(e) => setEditing({ ...editing, status: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              >
-                {["OPEN", "IN_PROGRESS", "APPROVED", "CANCELLED"].map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
+                allowEmpty={false}
+                options={["OPEN", "IN_PROGRESS", "APPROVED", "CANCELLED"].map((s) => ({
+                  value: s,
+                  label: s,
+                }))}
+                onChange={(val) => setEditing({ ...editing, status: String(val) })}
+              />
             </div>
           </div>
 
@@ -284,75 +264,120 @@ export default function SamplesPage() {
                     <th className="py-1.5 pr-2">Fin Dia</th>
                     <th className="py-1.5 pr-2">F.GSM</th>
                     <th className="py-1.5 pr-2">Req Kgs</th>
-                    <th className="py-1.5">Dyed</th>
+                    <th className="py-1.5 pr-2">Dyed</th>
+                    <th className="py-1.5"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {(editing.fabricRequirements ?? []).map((row, idx) => (
                     <tr key={idx}>
-                      <td className="py-1.5 pr-2">
-                        <select
+                      <td className="py-1.5 pr-2 min-w-[150px]">
+                        <SmartSelect
+                          compact
                           value={row.fabricId ?? ""}
-                          onChange={(e) => {
+                          emptyOptionLabel="None"
+                          placeholder="Fabric..."
+                          options={fabrics.map((f) => ({ value: f.id, label: f.name }))}
+                          onChange={(val) => {
                             const next = [...(editing.fabricRequirements ?? [])];
-                            next[idx] = { ...row, fabricId: e.target.value ? Number(e.target.value) : null };
+                            next[idx] = { ...row, fabricId: val ? Number(val) : null };
                             setEditing({ ...editing, fabricRequirements: next });
                           }}
-                          className="rounded border border-slate-300 px-2 py-1"
-                        >
-                          <option value="">Select...</option>
-                          {fabrics.map((f) => (
-                            <option key={f.id} value={f.id}>{f.name}</option>
-                          ))}
-                        </select>
+                          quickAdd={{
+                            catalogType: "fabrics",
+                            placeholderLabel: "fabric",
+                            onCreated: (c) => {
+                              setFabrics((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                              setEditing((prev) => {
+                                if (!prev) return prev;
+                                const next = [...(prev.fabricRequirements ?? [])];
+                                if (next[idx]) next[idx] = { ...next[idx], fabricId: c.id };
+                                return { ...prev, fabricRequirements: next };
+                              });
+                            },
+                          }}
+                        />
                       </td>
-                      <td className="py-1.5 pr-2">
-                        <select
+                      <td className="py-1.5 pr-2 min-w-[125px]">
+                        <SmartSelect
+                          compact
                           value={row.colorId ?? ""}
-                          onChange={(e) => {
+                          emptyOptionLabel="Grey/Raw"
+                          placeholder="Grey/Raw"
+                          options={colors.map((c) => ({ value: c.id, label: c.name }))}
+                          onChange={(val) => {
                             const next = [...(editing.fabricRequirements ?? [])];
-                            next[idx] = { ...row, colorId: e.target.value ? Number(e.target.value) : null };
+                            next[idx] = { ...row, colorId: val ? Number(val) : null };
                             setEditing({ ...editing, fabricRequirements: next });
                           }}
-                          className="rounded border border-slate-300 px-2 py-1"
-                        >
-                          <option value="">Grey/Raw</option>
-                          {colors.map((c) => (
-                            <option key={c.id} value={c.id}>{c.name}</option>
-                          ))}
-                        </select>
+                          quickAdd={{
+                            catalogType: "colors",
+                            placeholderLabel: "color",
+                            onCreated: (c) => {
+                              setColors((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                              setEditing((prev) => {
+                                if (!prev) return prev;
+                                const next = [...(prev.fabricRequirements ?? [])];
+                                if (next[idx]) next[idx] = { ...next[idx], colorId: c.id };
+                                return { ...prev, fabricRequirements: next };
+                              });
+                            },
+                          }}
+                        />
                       </td>
-                      <td className="py-1.5 pr-2">
-                        <select
+                      <td className="py-1.5 pr-2 min-w-[100px]">
+                        <SmartSelect
+                          compact
                           value={row.knitDiaId ?? ""}
-                          onChange={(e) => {
+                          emptyOptionLabel="—"
+                          placeholder="—"
+                          options={dias.map((d) => ({ value: d.id, label: d.name }))}
+                          onChange={(val) => {
                             const next = [...(editing.fabricRequirements ?? [])];
-                            next[idx] = { ...row, knitDiaId: e.target.value ? Number(e.target.value) : null };
+                            next[idx] = { ...row, knitDiaId: val ? Number(val) : null };
                             setEditing({ ...editing, fabricRequirements: next });
                           }}
-                          className="rounded border border-slate-300 px-2 py-1"
-                        >
-                          <option value="">—</option>
-                          {dias.map((d) => (
-                            <option key={d.id} value={d.id}>{d.name}</option>
-                          ))}
-                        </select>
+                          quickAdd={{
+                            catalogType: "diameters",
+                            placeholderLabel: "dia",
+                            onCreated: (c) => {
+                              setDias((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                              setEditing((prev) => {
+                                if (!prev) return prev;
+                                const next = [...(prev.fabricRequirements ?? [])];
+                                if (next[idx]) next[idx] = { ...next[idx], knitDiaId: c.id };
+                                return { ...prev, fabricRequirements: next };
+                              });
+                            },
+                          }}
+                        />
                       </td>
-                      <td className="py-1.5 pr-2">
-                        <select
+                      <td className="py-1.5 pr-2 min-w-[100px]">
+                        <SmartSelect
+                          compact
                           value={row.finishDiaId ?? ""}
-                          onChange={(e) => {
+                          emptyOptionLabel="—"
+                          placeholder="—"
+                          options={dias.map((d) => ({ value: d.id, label: d.name }))}
+                          onChange={(val) => {
                             const next = [...(editing.fabricRequirements ?? [])];
-                            next[idx] = { ...row, finishDiaId: e.target.value ? Number(e.target.value) : null };
+                            next[idx] = { ...row, finishDiaId: val ? Number(val) : null };
                             setEditing({ ...editing, fabricRequirements: next });
                           }}
-                          className="rounded border border-slate-300 px-2 py-1"
-                        >
-                          <option value="">—</option>
-                          {dias.map((d) => (
-                            <option key={d.id} value={d.id}>{d.name}</option>
-                          ))}
-                        </select>
+                          quickAdd={{
+                            catalogType: "diameters",
+                            placeholderLabel: "dia",
+                            onCreated: (c) => {
+                              setDias((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                              setEditing((prev) => {
+                                if (!prev) return prev;
+                                const next = [...(prev.fabricRequirements ?? [])];
+                                if (next[idx]) next[idx] = { ...next[idx], finishDiaId: c.id };
+                                return { ...prev, fabricRequirements: next };
+                              });
+                            },
+                          }}
+                        />
                       </td>
                       <td className="py-1.5 pr-2">
                         <input
@@ -360,8 +385,9 @@ export default function SamplesPage() {
                           placeholder="e.g. 180"
                           value={row.finishGsm ?? ""}
                           onChange={(e) => {
+                            const clean = sanitizeNumericInput(e.target.value, false);
                             const next = [...(editing.fabricRequirements ?? [])];
-                            next[idx] = { ...row, finishGsm: e.target.value ? Number(e.target.value) : null };
+                            next[idx] = { ...row, finishGsm: clean === "" ? null : Number(clean) };
                             setEditing({ ...editing, fabricRequirements: next });
                           }}
                           className="w-20 rounded border border-slate-300 px-2 py-1"
@@ -372,16 +398,16 @@ export default function SamplesPage() {
                           type="number"
                           step="0.001"
                           placeholder="e.g. 25.00"
-                          value={row.reqKgs}
+                          value={row.reqKgs === "0" ? "" : row.reqKgs}
                           onChange={(e) => {
                             const next = [...(editing.fabricRequirements ?? [])];
-                            next[idx] = { ...row, reqKgs: e.target.value };
+                            next[idx] = { ...row, reqKgs: sanitizeNumericInput(e.target.value, true) };
                             setEditing({ ...editing, fabricRequirements: next });
                           }}
                           className="w-24 rounded border border-slate-300 px-2 py-1"
                         />
                       </td>
-                      <td className="py-1.5">
+                      <td className="py-1.5 pr-2">
                         <input
                           type="checkbox"
                           checked={row.isDyed}
@@ -391,6 +417,23 @@ export default function SamplesPage() {
                             setEditing({ ...editing, fabricRequirements: next });
                           }}
                         />
+                      </td>
+                      <td className="py-1.5">
+                        <button
+                          type="button"
+                          title="Delete Line"
+                          onClick={() =>
+                            setEditing({
+                              ...editing,
+                              fabricRequirements: (editing.fabricRequirements ?? []).filter(
+                                (_, i) => i !== idx
+                              ),
+                            })
+                          }
+                          className="text-slate-400 hover:text-red-600 cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
                       </td>
                     </tr>
                   ))}

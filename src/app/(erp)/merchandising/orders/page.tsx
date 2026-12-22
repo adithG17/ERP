@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Plus, Search, Download, Printer } from "lucide-react";
 import { formatDate, formatNumber } from "@/lib/utils";
 import { downloadExcelSheet } from "@/core/printing/exportExcel";
+import { SmartSelect } from "@/components/ui/SmartSelect";
 
 interface OrderListRow {
   id: number;
@@ -91,16 +92,18 @@ export default function OrdersListPage() {
             className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm"
           />
         </div>
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-        >
-          <option value="">All Statuses</option>
-          {["DRAFT", "CONFIRMED", "IN_PRODUCTION", "CLOSED", "CANCELLED"].map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </select>
+        <div className="w-48">
+          <SmartSelect
+            value={status}
+            placeholder="All Statuses"
+            emptyOptionLabel="All Statuses"
+            options={["DRAFT", "CONFIRMED", "IN_PRODUCTION", "CLOSED", "CANCELLED"].map((s) => ({
+              value: s,
+              label: s,
+            }))}
+            onChange={(val) => setStatus(String(val))}
+          />
+        </div>
         <button
           onClick={load}
           className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white cursor-pointer"

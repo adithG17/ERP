@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, X, ExternalLink } from "lucide-react";
 import { formatNumber } from "@/lib/utils";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface BudgetQueueRow {
   id: number;
@@ -20,8 +21,7 @@ interface BudgetQueueRow {
 
 export default function BudgetsQueuePage() {
   const [rows, setRows] = useState<BudgetQueueRow[]>([]);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
 
   async function load() {
     const res = await fetch("/api/v1/merchandising/budgets");
@@ -40,8 +40,6 @@ export default function BudgetsQueuePage() {
   }, []);
 
   async function act(orderId: number, action: "APPROVE" | "REJECT") {
-    setMsg(null);
-    setErr(null);
     const res = await fetch("/api/v1/merchandising/budgets", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -49,10 +47,10 @@ export default function BudgetsQueuePage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Action failed");
+      toast.error(data.error ?? "Action failed");
       return;
     }
-    setMsg(`Budget ${data.budget.status}`);
+    toast.success(`Budget ${data.budget.status}`);
     await load();
   }
 
@@ -64,17 +62,6 @@ export default function BudgetsQueuePage() {
           Review order sales vs. fabric, CMT, and commercial budgets—approve or reject from desktop or mobile.
         </p>
       </div>
-
-      {msg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-          {msg}
-        </div>
-      )}
-      {err && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
-          {err}
-        </div>
-      )}
 
       {rows.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">

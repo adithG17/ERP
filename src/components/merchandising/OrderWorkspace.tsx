@@ -15,12 +15,16 @@ import {
   X,
   ArrowLeft,
 } from "lucide-react";
-import { formatNumber } from "@/lib/utils";
+import { formatDate, formatNumber, sanitizeNumericInput } from "@/lib/utils";
+import { filterProcessesByCategory } from "@/lib/masterFilters";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface LookupItem {
   id: number;
   name: string;
   code?: string;
+  category?: string;
   symbol?: string;
   exchangeRate?: string;
   isBuyer?: boolean;
@@ -76,6 +80,7 @@ interface OrderHeader {
 
 interface QtyRow {
   colorComboId: number;
+  colorComboName?: string;
   sizeId: number;
   orderQty: number;
   prodQty: number;
@@ -188,9 +193,20 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
+  const toast = useToast();
+
+  function addMasterItem(
+    key: keyof BootstrapLookups,
+    created: { id: number; name: string }
+  ) {
+    setLookups((prev) => {
+      if (!prev) return prev;
+      const list = prev[key];
+      if (list.some((x) => x.id === created.id)) return prev;
+      return { ...prev, [key]: [...list, created] };
+    });
+  }
 
   async function loadAll() {
     setLoading(true);
@@ -200,14 +216,23 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
       fetch(`/api/v1/merchandising/orders/${orderId}`),
     ]);
 
+    let loadedCombos: LookupItem[] = [];
     if (bRes.ok) {
-      setLookups(await bRes.json());
+      const bData = await bRes.json();
+      loadedCombos = bData.colorCombos ?? [];
+      setLookups(bData);
     }
     if (oRes.ok) {
       const d = await oRes.json();
+      const comboNameMap = new Map(loadedCombos.map((c) => [c.id, c.name]));
       setOrder(d.order);
       setAttachments(d.attachments ?? []);
-      setQtyRows(d.qtyMatrix ?? []);
+      setQtyRows(
+        (d.qtyMatrix ?? []).map((r: QtyRow) => ({
+          ...r,
+          colorComboName: comboNameMap.get(r.colorComboId) ?? "",
+        }))
+      );
       setConsumptions(d.consumptions ?? []);
       setPrograms(d.programs ?? []);
       setCmtSeq(d.cmtSequence ?? []);
@@ -240,9 +265,17 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
       if (!active) return;
       if (bData) setLookups(bData);
       if (d) {
+        const comboNameMap = new Map<number, string>(
+          (bData?.colorCombos ?? []).map((c: LookupItem) => [c.id, c.name])
+        );
         setOrder(d.order);
         setAttachments(d.attachments ?? []);
-        setQtyRows(d.qtyMatrix ?? []);
+        setQtyRows(
+          (d.qtyMatrix ?? []).map((r: QtyRow) => ({
+            ...r,
+            colorComboName: comboNameMap.get(r.colorComboId) ?? "",
+          }))
+        );
         setConsumptions(d.consumptions ?? []);
         setPrograms(d.programs ?? []);
         setCmtSeq(d.cmtSequence ?? []);
@@ -273,8 +306,6 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
   async function saveSection(sectionPayload: Record<string, unknown>, label: string) {
     if (!order) return;
     setSaving(true);
-    setMsg(null);
-    setErr(null);
     setConflict(false);
     try {
       const res = await fetch(`/api/v1/merchandising/orders/${order.id}`, {
@@ -285,14 +316,14 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
       const data = await res.json();
       if (res.status === 409) {
         setConflict(true);
-        setErr(data.error);
+        toast.error(data.error);
         return;
       }
       if (!res.ok) throw new Error(data.error ?? "Save failed");
-      setMsg(`${label} saved (rev v${data.order.version}).`);
+      toast.success(`${label} saved.`);
       await loadAll();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Failed to save");
+      toast.error(e instanceof Error ? e.message : "Failed to save");
     } finally {
       setSaving(false);
     }
@@ -301,8 +332,6 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file || !order) return;
-    setErr(null);
-    setMsg(null);
     const fd = new FormData();
     fd.append("file", file);
     fd.append("isPrimaryImage", String(attachments.length === 0));
@@ -312,10 +341,10 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Upload failed");
+      toast.error(data.error ?? "Upload failed");
       return;
     }
-    setMsg(`Uploaded ${data.attachment.fileName}`);
+    toast.success(`Uploaded ${data.attachment.fileName}`);
     await loadAll();
   }
 
@@ -325,14 +354,13 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
       `/api/v1/merchandising/orders/${order.id}/attachments?attachmentId=${attachmentId}`,
       { method: "DELETE" }
     );
+    toast.info("Attachment removed.");
     await loadAll();
   }
 
   async function saveBudget() {
     if (!order) return;
     setSaving(true);
-    setErr(null);
-    setMsg(null);
     try {
       const res = await fetch("/api/v1/merchandising/budgets", {
         method: "PUT",
@@ -348,14 +376,14 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
       const data = await res.json();
       if (res.status === 409) {
         setConflict(true);
-        setErr(data.error);
+        toast.error(data.error);
         return;
       }
       if (!res.ok) throw new Error(data.error ?? "Failed to save budget");
-      setMsg("Costing & budget saved.");
+      toast.success("Costing & budget saved.");
       await loadAll();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Error");
+      toast.error(e instanceof Error ? e.message : "Error");
     } finally {
       setSaving(false);
     }
@@ -363,8 +391,6 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
 
   async function budgetWorkflow(action: "SUBMIT" | "APPROVE" | "REJECT" | "REOPEN") {
     if (!order) return;
-    setErr(null);
-    setMsg(null);
     const res = await fetch("/api/v1/merchandising/budgets", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -372,10 +398,10 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error ?? "Budget action failed");
+      toast.error(data.error ?? "Budget action failed");
       return;
     }
-    setMsg(`Budget ${data.budget.status}.`);
+    toast.success(`Budget ${data.budget.status}.`);
     await loadAll();
   }
 
@@ -384,6 +410,8 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
   }
 
   const buyers = lookups.parties.filter((p) => p.isBuyer);
+  const yarnFabProcesses = filterProcessesByCategory(lookups.processes, "YARN_FABRIC");
+  const cmtProcesses = filterProcessesByCategory(lookups.processes, "GARMENT_CMT");
   const totalOrd = qtyRows.reduce((s, r) => s + Number(r.orderQty || 0), 0);
   const totalProd = qtyRows.reduce((s, r) => s + Number(r.prodQty || 0), 0);
   const totalFabKg = consumptions.reduce(
@@ -413,46 +441,95 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
   );
   const totalBudCost = fabCost + cmtCost + comCost;
   const estProfit = salesInr - totalBudCost;
+  const buyerName = buyers.find((b) => b.id === order.buyerId)?.name ?? "—";
+  const orderCurrency =
+    lookups.currencies.find((c) => c.id === order.currencyId)?.symbol ?? "₹";
+  const consumptionFabricIds = Array.from(
+    new Set(consumptions.map((c) => c.fabricId).filter((id) => id > 0))
+  );
+  const consumptionFabrics = lookups.fabrics.filter((f) =>
+    consumptionFabricIds.includes(f.id)
+  );
 
   return (
-    <div className="space-y-5">
-      {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/merchandising/orders"
-            className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold text-slate-900">{order.orderNo}</h1>
-              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-                {order.status}
-              </span>
-              <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
-                Budget: {budgetStatus}
-              </span>
-              <span className="text-xs text-slate-400">v{order.version}</span>
+    <div className="space-y-4">
+      {/* Unified Order Header & Key Specs Bar */}
+      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-4 py-3 border-b border-slate-200">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link
+              href="/merchandising/orders"
+              className="rounded border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 shrink-0"
+              title="Back to Orders"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-baseline gap-2.5">
+                <h1 className="text-lg font-bold text-slate-900">{order.orderNo}</h1>
+                <span className="text-xs font-medium text-slate-500">{order.status}</span>
+              </div>
+              {order.buyerRefNo && (
+                <div className="text-xs text-slate-500 truncate">PO Ref: {order.buyerRefNo}</div>
+              )}
             </div>
-            <p className="text-xs text-slate-500">
-              Style: {order.styleNo} • Ord Qty: {formatNumber(order.totalOrderQty, 0)} pcs • Prod Qty:{" "}
-              {formatNumber(order.totalProdQty, 0)} pcs
-            </p>
+          </div>
+          <Link
+            href={`/merchandising/orders/${order.id}/print`}
+            className="inline-flex items-center gap-1.5 rounded border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 shrink-0"
+          >
+            <Printer className="h-3.5 w-3.5" /> Print A4 Sheet
+          </Link>
+        </div>
+
+        {/* Single-Row Tabular Key Metrics */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 bg-slate-50 text-xs">
+          <div className="px-3.5 py-2 min-w-0">
+            <div className="text-[11px] text-slate-500">Buyer / Style</div>
+            <div className="font-semibold text-slate-900 truncate">{buyerName}</div>
+            <div className="text-[11px] text-slate-500 truncate">{order.styleNo}</div>
+          </div>
+          <div className="px-3.5 py-2">
+            <div className="text-[11px] text-slate-500">Order → Delivery</div>
+            <div className="font-semibold text-slate-900">{formatDate(order.deliveryDate)}</div>
+            <div className="text-[11px] text-slate-500">Ord {formatDate(order.orderDate)}</div>
+          </div>
+          <div className="px-3.5 py-2">
+            <div className="text-[11px] text-slate-500">Order / Prod Qty</div>
+            <div className="font-semibold text-slate-900">
+              {formatNumber(order.totalOrderQty || totalOrd, 0)} /{" "}
+              {formatNumber(order.totalProdQty || totalProd, 0)} pcs
+            </div>
+            <div className="text-[11px] text-slate-500">Excess +{order.prodExcessPct}%</div>
+          </div>
+          <div className="px-3.5 py-2">
+            <div className="text-[11px] text-slate-500">Est. Total Fabric Wt</div>
+            <div className="font-bold text-blue-700">{formatNumber(totalFabKg, 2)} kg</div>
+            <div className="text-[11px] text-slate-500">
+              {consumptionFabrics.length} fabric{consumptionFabrics.length === 1 ? "" : "s"}
+            </div>
+          </div>
+          <div className="px-3.5 py-2">
+            <div className="text-[11px] text-slate-500">Sale Value</div>
+            <div className="font-semibold text-slate-900">₹{formatNumber(salesInr, 0)}</div>
+            <div className="text-[11px] text-slate-500">
+              {orderCurrency}
+              {formatNumber(order.saleRate)}/pc
+            </div>
+          </div>
+          <div className="px-3.5 py-2">
+            <div className="text-[11px] text-slate-500">Est. Profit</div>
+            <div className={`font-bold ${estProfit >= 0 ? "text-emerald-700" : "text-red-700"}`}>
+              ₹{formatNumber(estProfit, 0)}
+            </div>
+            <div className="text-[11px] text-slate-500">Cost ₹{formatNumber(totalBudCost, 0)}</div>
           </div>
         </div>
-        <Link
-          href={`/merchandising/orders/${order.id}/print`}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          <Printer className="h-4 w-4" /> Print A4 Order Sheet
-        </Link>
       </div>
 
       {/* Optimistic Concurrency Conflict Warning */}
       {conflict && (
-        <div className="rounded-xl border border-red-300 bg-red-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-medium text-red-800">
             <AlertTriangle className="h-5 w-5 shrink-0" />
             <span>
@@ -461,34 +538,23 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
           </div>
           <button
             onClick={loadAll}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded bg-red-700 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" /> Refresh Latest Data
           </button>
         </div>
       )}
 
-      {msg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
-          {msg}
-        </div>
-      )}
-      {err && !conflict && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
-          {err}
-        </div>
-      )}
-
-      {/* Navigation Tabs */}
-      <div className="flex overflow-x-auto gap-1.5 pb-1">
+      {/* Clean Underline Tabs */}
+      <div className="flex overflow-x-auto border-b border-slate-200 gap-1">
         {TABS.map((t) => (
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
-            className={`whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold cursor-pointer ${
+            className={`whitespace-nowrap px-3.5 py-2 text-xs font-semibold border-b-2 -mb-px transition-colors cursor-pointer ${
               tab === t.key
-                ? "bg-slate-900 text-white"
-                : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                ? "border-slate-900 text-slate-900"
+                : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300"
             }`}
           >
             {t.label}
@@ -538,15 +604,13 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">Buyer</label>
-                <select
+                <SmartSelect
                   value={order.buyerId}
-                  onChange={(e) => setOrder({ ...order, buyerId: Number(e.target.value) })}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
-                >
-                  {buyers.map((b) => (
-                    <option key={b.id} value={b.id}>{b.name}</option>
-                  ))}
-                </select>
+                  allowEmpty={false}
+                  options={buyers.map((b) => ({ value: b.id, label: b.name }))}
+                  onChange={(val) => setOrder({ ...order, buyerId: Number(val) })}
+                  placeholder="Select Buyer..."
+                />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">Style No</label>
@@ -558,15 +622,15 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
-                <select
+                <SmartSelect
                   value={order.status}
-                  onChange={(e) => setOrder({ ...order, status: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
-                >
-                  {["DRAFT", "CONFIRMED", "IN_PRODUCTION", "CLOSED", "CANCELLED"].map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
+                  allowEmpty={false}
+                  options={["DRAFT", "CONFIRMED", "IN_PRODUCTION", "CLOSED", "CANCELLED"].map((s) => ({
+                    value: s,
+                    label: s,
+                  }))}
+                  onChange={(val) => setOrder({ ...order, status: String(val) })}
+                />
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">Order Date</label>
@@ -704,7 +768,8 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                   setQtyRows([
                     ...qtyRows,
                     {
-                      colorComboId: lookups.colorCombos[0]?.id ?? 0,
+                      colorComboId: 0,
+                      colorComboName: "",
                       sizeId: lookups.sizes[0]?.id ?? 0,
                       orderQty: 0,
                       prodQty: 0,
@@ -745,45 +810,59 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
               <tbody className="divide-y divide-slate-100">
                 {qtyRows.map((row, idx) => (
                   <tr key={idx}>
-                    <td className="py-1.5 pr-3">
-                      <select
+                    <td className="py-1.5 pr-3 min-w-[180px]">
+                      <SmartSelect
+                        compact
                         value={row.colorComboId}
-                        onChange={(e) => {
+                        options={lookups.colorCombos.map((c) => ({ value: c.id, label: c.name }))}
+                        placeholder="Color Combo..."
+                        emptyOptionLabel="Select Combo..."
+                        onChange={(val) => {
+                          const id = Number(val);
+                          const matched = lookups.colorCombos.find((c) => c.id === id);
                           const next = [...qtyRows];
-                          next[idx] = { ...row, colorComboId: Number(e.target.value) };
+                          next[idx] = {
+                            ...row,
+                            colorComboId: id,
+                            colorComboName: matched?.name ?? "",
+                          };
                           setQtyRows(next);
                         }}
-                        className="rounded border border-slate-300 px-2 py-1.5 text-sm"
-                      >
-                        <option value={0}>Select Combo...</option>
-                        {lookups.colorCombos.map((c) => (
-                          <option key={c.id} value={c.id}>{c.name}</option>
-                        ))}
-                      </select>
+                        quickAdd={{
+                          catalogType: "color_combos",
+                          placeholderLabel: "Color Combos",
+                          onCreated: (created) => addMasterItem("colorCombos", created),
+                        }}
+                      />
                     </td>
-                    <td className="py-1.5 pr-3">
-                      <select
+                    <td className="py-1.5 pr-3 min-w-[120px]">
+                      <SmartSelect
+                        compact
                         value={row.sizeId}
-                        onChange={(e) => {
+                        options={lookups.sizes.map((s) => ({ value: s.id, label: s.name }))}
+                        placeholder="Size..."
+                        emptyOptionLabel="Select Size..."
+                        onChange={(val) => {
                           const next = [...qtyRows];
-                          next[idx] = { ...row, sizeId: Number(e.target.value) };
+                          next[idx] = { ...row, sizeId: Number(val) };
                           setQtyRows(next);
                         }}
-                        className="rounded border border-slate-300 px-2 py-1.5 text-sm"
-                      >
-                        <option value={0}>Size...</option>
-                        {lookups.sizes.map((s) => (
-                          <option key={s.id} value={s.id}>{s.name}</option>
-                        ))}
-                      </select>
+                        quickAdd={{
+                          catalogType: "sizes",
+                          placeholderLabel: "Sizes",
+                          onCreated: (created) => addMasterItem("sizes", created),
+                        }}
+                      />
                     </td>
                     <td className="py-1.5 pr-3">
                       <input
                         type="number"
                         min={0}
-                        value={row.orderQty}
+                        placeholder="0"
+                        value={row.orderQty === 0 ? "" : String(row.orderQty)}
                         onChange={(e) => {
-                          const oq = Number(e.target.value) || 0;
+                          const clean = sanitizeNumericInput(e.target.value, false);
+                          const oq = clean === "" ? 0 : Number(clean);
                           const pq = Math.round(oq * (1 + Number(order.prodExcessPct || 0) / 100));
                           const next = [...qtyRows];
                           next[idx] = { ...row, orderQty: oq, prodQty: pq };
@@ -796,10 +875,12 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                       <input
                         type="number"
                         min={0}
-                        value={row.prodQty}
+                        placeholder="0"
+                        value={row.prodQty === 0 ? "" : String(row.prodQty)}
                         onChange={(e) => {
+                          const clean = sanitizeNumericInput(e.target.value, false);
                           const next = [...qtyRows];
-                          next[idx] = { ...row, prodQty: Number(e.target.value) || 0 };
+                          next[idx] = { ...row, prodQty: clean === "" ? 0 : Number(clean) };
                           setQtyRows(next);
                         }}
                         className="w-24 rounded border border-slate-300 px-2 py-1.5 text-sm"
@@ -809,10 +890,12 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                       <input
                         type="number"
                         min={0}
-                        value={row.packQty}
+                        placeholder="0"
+                        value={row.packQty === 0 ? "" : String(row.packQty)}
                         onChange={(e) => {
+                          const clean = sanitizeNumericInput(e.target.value, false);
                           const next = [...qtyRows];
-                          next[idx] = { ...row, packQty: Number(e.target.value) || 0 };
+                          next[idx] = { ...row, packQty: clean === "" ? 0 : Number(clean) };
                           setQtyRows(next);
                         }}
                         className="w-24 rounded border border-slate-300 px-2 py-1.5 text-sm"
@@ -822,10 +905,11 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                       <input
                         type="number"
                         step="0.01"
+                        placeholder="0.00"
                         value={row.saleRate}
                         onChange={(e) => {
                           const next = [...qtyRows];
-                          next[idx] = { ...row, saleRate: e.target.value };
+                          next[idx] = { ...row, saleRate: sanitizeNumericInput(e.target.value, true) };
                           setQtyRows(next);
                         }}
                         className="w-24 rounded border border-slate-300 px-2 py-1.5 text-sm"
@@ -913,76 +997,91 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
               <tbody className="divide-y divide-slate-100">
                 {consumptions.map((row, idx) => (
                   <tr key={idx}>
-                    <td className="py-1.5 pr-2">
-                      <select
+                    <td className="py-1.5 pr-2 min-w-[140px]">
+                      <SmartSelect
+                        compact
                         value={row.portionId ?? ""}
-                        onChange={(e) => {
+                        options={lookups.portions.map((p) => ({ value: p.id, label: p.name }))}
+                        placeholder="All"
+                        emptyOptionLabel="All Portions"
+                        onChange={(val) => {
                           const next = [...consumptions];
-                          next[idx] = { ...row, portionId: e.target.value ? Number(e.target.value) : null };
+                          next[idx] = { ...row, portionId: val ? Number(val) : null };
                           setConsumptions(next);
                         }}
-                        className="rounded border border-slate-300 px-2 py-1"
-                      >
-                        <option value="">All</option>
-                        {lookups.portions.map((p) => (
-                          <option key={p.id} value={p.id}>{p.name}</option>
-                        ))}
-                      </select>
+                        quickAdd={{
+                          catalogType: "portions",
+                          placeholderLabel: "Portions",
+                          onCreated: (created) => addMasterItem("portions", created),
+                        }}
+                      />
                     </td>
-                    <td className="py-1.5 pr-2">
-                      <select
+                    <td className="py-1.5 pr-2 min-w-[170px]">
+                      <SmartSelect
+                        compact
+                        allowEmpty={false}
                         value={row.fabricId}
-                        onChange={(e) => {
+                        options={lookups.fabrics.map((f) => ({ value: f.id, label: f.name }))}
+                        placeholder="Select Fabric..."
+                        onChange={(val) => {
                           const next = [...consumptions];
-                          next[idx] = { ...row, fabricId: Number(e.target.value) };
+                          next[idx] = { ...row, fabricId: Number(val) };
                           setConsumptions(next);
                         }}
-                        className="rounded border border-slate-300 px-2 py-1"
-                      >
-                        {lookups.fabrics.map((f) => (
-                          <option key={f.id} value={f.id}>{f.name}</option>
-                        ))}
-                      </select>
+                        quickAdd={{
+                          catalogType: "fabrics",
+                          placeholderLabel: "Fabrics",
+                          onCreated: (created) => addMasterItem("fabrics", created),
+                        }}
+                      />
                     </td>
-                    <td className="py-1.5 pr-2">
-                      <select
+                    <td className="py-1.5 pr-2 min-w-[110px]">
+                      <SmartSelect
+                        compact
                         value={row.knitDiaId ?? ""}
-                        onChange={(e) => {
+                        options={lookups.diameters.map((d) => ({ value: d.id, label: d.name }))}
+                        placeholder="—"
+                        emptyOptionLabel="—"
+                        onChange={(val) => {
                           const next = [...consumptions];
-                          next[idx] = { ...row, knitDiaId: e.target.value ? Number(e.target.value) : null };
+                          next[idx] = { ...row, knitDiaId: val ? Number(val) : null };
                           setConsumptions(next);
                         }}
-                        className="rounded border border-slate-300 px-2 py-1"
-                      >
-                        <option value="">—</option>
-                        {lookups.diameters.map((d) => (
-                          <option key={d.id} value={d.id}>{d.name}</option>
-                        ))}
-                      </select>
+                        quickAdd={{
+                          catalogType: "diameters",
+                          placeholderLabel: "Diameters",
+                          onCreated: (created) => addMasterItem("diameters", created),
+                        }}
+                      />
                     </td>
-                    <td className="py-1.5 pr-2">
-                      <select
+                    <td className="py-1.5 pr-2 min-w-[110px]">
+                      <SmartSelect
+                        compact
                         value={row.finishDiaId ?? ""}
-                        onChange={(e) => {
+                        options={lookups.diameters.map((d) => ({ value: d.id, label: d.name }))}
+                        placeholder="—"
+                        emptyOptionLabel="—"
+                        onChange={(val) => {
                           const next = [...consumptions];
-                          next[idx] = { ...row, finishDiaId: e.target.value ? Number(e.target.value) : null };
+                          next[idx] = { ...row, finishDiaId: val ? Number(val) : null };
                           setConsumptions(next);
                         }}
-                        className="rounded border border-slate-300 px-2 py-1"
-                      >
-                        <option value="">—</option>
-                        {lookups.diameters.map((d) => (
-                          <option key={d.id} value={d.id}>{d.name}</option>
-                        ))}
-                      </select>
+                        quickAdd={{
+                          catalogType: "diameters",
+                          placeholderLabel: "Diameters",
+                          onCreated: (created) => addMasterItem("diameters", created),
+                        }}
+                      />
                     </td>
                     <td className="py-1.5 pr-2">
                       <input
                         type="number"
+                        placeholder="160"
                         value={row.greyGsm ?? ""}
                         onChange={(e) => {
+                          const clean = sanitizeNumericInput(e.target.value, false);
                           const next = [...consumptions];
-                          next[idx] = { ...row, greyGsm: e.target.value ? Number(e.target.value) : null };
+                          next[idx] = { ...row, greyGsm: clean ? Number(clean) : null };
                           setConsumptions(next);
                         }}
                         className="w-16 rounded border border-slate-300 px-2 py-1"
@@ -991,10 +1090,12 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                     <td className="py-1.5 pr-2">
                       <input
                         type="number"
+                        placeholder="180"
                         value={row.finishGsm ?? ""}
                         onChange={(e) => {
+                          const clean = sanitizeNumericInput(e.target.value, false);
                           const next = [...consumptions];
-                          next[idx] = { ...row, finishGsm: e.target.value ? Number(e.target.value) : null };
+                          next[idx] = { ...row, finishGsm: clean ? Number(clean) : null };
                           setConsumptions(next);
                         }}
                         className="w-16 rounded border border-slate-300 px-2 py-1"
@@ -1004,10 +1105,11 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                       <input
                         type="number"
                         step="0.01"
+                        placeholder="150"
                         value={row.pieceWeightGm}
                         onChange={(e) => {
                           const next = [...consumptions];
-                          next[idx] = { ...row, pieceWeightGm: e.target.value };
+                          next[idx] = { ...row, pieceWeightGm: sanitizeNumericInput(e.target.value, true) };
                           setConsumptions(next);
                         }}
                         className="w-20 rounded border border-slate-300 px-2 py-1"
@@ -1060,7 +1162,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                   setPrograms([
                     ...programs,
                     {
-                      processId: lookups.processes[0]?.id ?? 0,
+                      processId: yarnFabProcesses[0]?.id ?? 0,
                       portionId: null,
                       fabricId: lookups.fabrics[0]?.id ?? null,
                       yarnCountId: lookups.yarnCounts[0]?.id ?? null,
@@ -1094,77 +1196,84 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                 <tbody className="divide-y divide-slate-100">
                   {programs.map((p, idx) => (
                     <tr key={idx}>
-                      <td className="py-1.5 pr-2">
-                        <select
+                      <td className="py-1.5 pr-2 min-w-[160px]">
+                        <SmartSelect
+                          compact
+                          allowEmpty={false}
                           value={p.processId}
-                          onChange={(e) => {
+                          options={yarnFabProcesses.map((pr) => ({ value: pr.id, label: pr.name }))}
+                          placeholder="Process..."
+                          onChange={(val) => {
                             const next = [...programs];
-                            next[idx] = { ...p, processId: Number(e.target.value) };
+                            next[idx] = { ...p, processId: Number(val) };
                             setPrograms(next);
                           }}
-                          className="rounded border border-slate-300 px-2 py-1"
-                        >
-                          {lookups.processes.map((pr) => (
-                            <option key={pr.id} value={pr.id}>{pr.name}</option>
-                          ))}
-                        </select>
+                        />
                       </td>
-                      <td className="py-1.5 pr-2">
-                        <select
+                      <td className="py-1.5 pr-2 min-w-[160px]">
+                        <SmartSelect
+                          compact
                           value={p.fabricId ?? ""}
-                          onChange={(e) => {
+                          options={(consumptionFabrics.length > 0 ? consumptionFabrics : lookups.fabrics).map((f) => ({
+                            value: f.id,
+                            label: f.name,
+                          }))}
+                          placeholder="Fabric..."
+                          emptyOptionLabel="—"
+                          onChange={(val) => {
                             const next = [...programs];
-                            next[idx] = { ...p, fabricId: e.target.value ? Number(e.target.value) : null };
+                            next[idx] = { ...p, fabricId: val ? Number(val) : null };
                             setPrograms(next);
                           }}
-                          className="rounded border border-slate-300 px-2 py-1"
-                        >
-                          <option value="">—</option>
-                          {lookups.fabrics.map((f) => (
-                            <option key={f.id} value={f.id}>{f.name}</option>
-                          ))}
-                        </select>
+                        />
                       </td>
-                      <td className="py-1.5 pr-2">
-                        <select
+                      <td className="py-1.5 pr-2 min-w-[150px]">
+                        <SmartSelect
+                          compact
                           value={p.yarnCountId ?? ""}
-                          onChange={(e) => {
+                          options={lookups.yarnCounts.map((y) => ({ value: y.id, label: y.name }))}
+                          placeholder="Yarn Count..."
+                          emptyOptionLabel="—"
+                          onChange={(val) => {
                             const next = [...programs];
-                            next[idx] = { ...p, yarnCountId: e.target.value ? Number(e.target.value) : null };
+                            next[idx] = { ...p, yarnCountId: val ? Number(val) : null };
                             setPrograms(next);
                           }}
-                          className="rounded border border-slate-300 px-2 py-1"
-                        >
-                          <option value="">—</option>
-                          {lookups.yarnCounts.map((y) => (
-                            <option key={y.id} value={y.id}>{y.name}</option>
-                          ))}
-                        </select>
+                          quickAdd={{
+                            catalogType: "yarn_counts",
+                            placeholderLabel: "Yarn Counts",
+                            onCreated: (created) => addMasterItem("yarnCounts", created),
+                          }}
+                        />
                       </td>
-                      <td className="py-1.5 pr-2">
-                        <select
+                      <td className="py-1.5 pr-2 min-w-[130px]">
+                        <SmartSelect
+                          compact
                           value={p.colorId ?? ""}
-                          onChange={(e) => {
+                          options={lookups.colors.map((c) => ({ value: c.id, label: c.name }))}
+                          placeholder="Grey"
+                          emptyOptionLabel="Grey"
+                          onChange={(val) => {
                             const next = [...programs];
-                            next[idx] = { ...p, colorId: e.target.value ? Number(e.target.value) : null };
+                            next[idx] = { ...p, colorId: val ? Number(val) : null };
                             setPrograms(next);
                           }}
-                          className="rounded border border-slate-300 px-2 py-1"
-                        >
-                          <option value="">Grey</option>
-                          {lookups.colors.map((c) => (
-                            <option key={c.id} value={c.id}>{c.name}</option>
-                          ))}
-                        </select>
+                          quickAdd={{
+                            catalogType: "colors",
+                            placeholderLabel: "Colors",
+                            onCreated: (created) => addMasterItem("colors", created),
+                          }}
+                        />
                       </td>
                       <td className="py-1.5 pr-2">
                         <input
                           type="number"
                           step="0.001"
-                          value={p.reqKgs}
+                          placeholder="0"
+                          value={p.reqKgs === "0" ? "" : p.reqKgs}
                           onChange={(e) => {
                             const next = [...programs];
-                            next[idx] = { ...p, reqKgs: e.target.value };
+                            next[idx] = { ...p, reqKgs: sanitizeNumericInput(e.target.value, true) };
                             setPrograms(next);
                           }}
                           className="w-20 rounded border border-slate-300 px-2 py-1"
@@ -1174,10 +1283,11 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                         <input
                           type="number"
                           step="0.01"
-                          value={p.lossPct}
+                          placeholder="0"
+                          value={p.lossPct === "0" ? "" : p.lossPct}
                           onChange={(e) => {
                             const next = [...programs];
-                            next[idx] = { ...p, lossPct: e.target.value };
+                            next[idx] = { ...p, lossPct: sanitizeNumericInput(e.target.value, true) };
                             setPrograms(next);
                           }}
                           className="w-16 rounded border border-slate-300 px-2 py-1"
@@ -1208,7 +1318,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                     {
                       garmentTypeId: null,
                       seqNo: cmtSeq.length + 1,
-                      processId: lookups.processes[0]?.id ?? 0,
+                      processId: cmtProcesses[0]?.id ?? 0,
                       excessPct: "0",
                       ratePerPcs: "0",
                       rateType: "PCS",
@@ -1238,38 +1348,39 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                       <td className="py-1.5 pr-2">
                         <input
                           type="number"
-                          value={c.seqNo}
+                          value={c.seqNo === 0 ? "" : String(c.seqNo)}
                           onChange={(e) => {
+                            const clean = sanitizeNumericInput(e.target.value, false);
                             const next = [...cmtSeq];
-                            next[idx] = { ...c, seqNo: Number(e.target.value) };
+                            next[idx] = { ...c, seqNo: clean === "" ? 0 : Number(clean) };
                             setCmtSeq(next);
                           }}
                           className="w-14 rounded border border-slate-300 px-2 py-1"
                         />
                       </td>
-                      <td className="py-1.5 pr-2">
-                        <select
+                      <td className="py-1.5 pr-2 min-w-[160px]">
+                        <SmartSelect
+                          compact
+                          allowEmpty={false}
                           value={c.processId}
-                          onChange={(e) => {
+                          options={cmtProcesses.map((pr) => ({ value: pr.id, label: pr.name }))}
+                          onChange={(val) => {
                             const next = [...cmtSeq];
-                            next[idx] = { ...c, processId: Number(e.target.value) };
+                            next[idx] = { ...c, processId: Number(val) };
                             setCmtSeq(next);
                           }}
-                          className="rounded border border-slate-300 px-2 py-1"
-                        >
-                          {lookups.processes.map((pr) => (
-                            <option key={pr.id} value={pr.id}>{pr.name}</option>
-                          ))}
-                        </select>
+                          placeholder="Process..."
+                        />
                       </td>
                       <td className="py-1.5 pr-2">
                         <input
                           type="number"
                           step="0.01"
-                          value={c.excessPct}
+                          placeholder="0"
+                          value={c.excessPct === "0" ? "" : c.excessPct}
                           onChange={(e) => {
                             const next = [...cmtSeq];
-                            next[idx] = { ...c, excessPct: e.target.value };
+                            next[idx] = { ...c, excessPct: sanitizeNumericInput(e.target.value, true) };
                             setCmtSeq(next);
                           }}
                           className="w-20 rounded border border-slate-300 px-2 py-1"
@@ -1279,10 +1390,11 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                         <input
                           type="number"
                           step="0.01"
-                          value={c.ratePerPcs}
+                          placeholder="0"
+                          value={c.ratePerPcs === "0" ? "" : c.ratePerPcs}
                           onChange={(e) => {
                             const next = [...cmtSeq];
-                            next[idx] = { ...c, ratePerPcs: e.target.value };
+                            next[idx] = { ...c, ratePerPcs: sanitizeNumericInput(e.target.value, true) };
                             setCmtSeq(next);
                           }}
                           className="w-24 rounded border border-slate-300 px-2 py-1"
@@ -1323,10 +1435,10 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                       accessoryId: lookups.accessories[0]?.id ?? 0,
                       isSizeWise: false,
                       isColorWise: false,
-                      consumption: "1",
+                      consumption: "",
                       perPcs: 1,
-                      excessPct: "2",
-                      budgetRate: "0",
+                      excessPct: "",
+                      budgetRate: "",
                     },
                   ])
                 }
@@ -1337,7 +1449,19 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
               <button
                 disabled={saving}
                 onClick={() =>
-                  saveSection({ section: "accessories", rows: accRows }, "Accessory BOM")
+                  saveSection(
+                    {
+                      section: "accessories",
+                      rows: accRows.map((r) => ({
+                        ...r,
+                        perPcs: 1,
+                        consumption: r.consumption || "0",
+                        excessPct: r.excessPct || "0",
+                        budgetRate: r.budgetRate || "0",
+                      })),
+                    },
+                    "Accessory BOM"
+                  )
                 }
                 className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
               >
@@ -1352,7 +1476,6 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                 <tr className="border-b border-slate-200 text-left text-slate-500">
                   <th className="py-2 pr-2">Accessory Item</th>
                   <th className="py-2 pr-2">Cons / Pc</th>
-                  <th className="py-2 pr-2">Per Pcs</th>
                   <th className="py-2 pr-2">Excess %</th>
                   <th className="py-2 pr-2">Est. Req Qty</th>
                   <th className="py-2 pr-2">Bud Rate</th>
@@ -1363,56 +1486,49 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                 {accRows.map((a, idx) => {
                   const baseQty = order.totalProdQty || order.totalOrderQty || 0;
                   const reqQty =
-                    (baseQty * Number(a.consumption || 0)) / (a.perPcs || 1) *
+                    baseQty *
+                    Number(a.consumption || 0) *
                     (1 + Number(a.excessPct || 0) / 100);
                   return (
                     <tr key={idx}>
-                      <td className="py-1.5 pr-2">
-                        <select
+                      <td className="py-1.5 pr-2 min-w-[180px]">
+                        <SmartSelect
+                          compact
+                          allowEmpty={false}
                           value={a.accessoryId}
-                          onChange={(e) => {
+                          options={lookups.accessories.map((acc) => ({ value: acc.id, label: acc.name }))}
+                          placeholder="Select Accessory..."
+                          onChange={(val) => {
                             const next = [...accRows];
-                            next[idx] = { ...a, accessoryId: Number(e.target.value) };
+                            next[idx] = { ...a, accessoryId: Number(val) };
                             setAccRows(next);
                           }}
-                          className="rounded border border-slate-300 px-2 py-1"
-                        >
-                          <option value={0}>Select Accessory...</option>
-                          {lookups.accessories.map((acc) => (
-                            <option key={acc.id} value={acc.id}>{acc.name}</option>
-                          ))}
-                        </select>
+                          quickAdd={{
+                            catalogType: "accessories",
+                            placeholderLabel: "Accessories",
+                            onCreated: (created) => addMasterItem("accessories", created),
+                          }}
+                        />
                       </td>
                       <td className="py-1.5 pr-2">
                         <input
                           type="number"
-                          step="0.001"
+                          step="0.0001"
+                          placeholder="e.g. 1"
                           value={a.consumption}
                           onChange={(e) => {
                             const next = [...accRows];
                             next[idx] = { ...a, consumption: e.target.value };
                             setAccRows(next);
                           }}
-                          className="w-20 rounded border border-slate-300 px-2 py-1"
-                        />
-                      </td>
-                      <td className="py-1.5 pr-2">
-                        <input
-                          type="number"
-                          min={1}
-                          value={a.perPcs}
-                          onChange={(e) => {
-                            const next = [...accRows];
-                            next[idx] = { ...a, perPcs: Number(e.target.value) || 1 };
-                            setAccRows(next);
-                          }}
-                          className="w-16 rounded border border-slate-300 px-2 py-1"
+                          className="w-24 rounded border border-slate-300 px-2 py-1"
                         />
                       </td>
                       <td className="py-1.5 pr-2">
                         <input
                           type="number"
                           step="0.01"
+                          placeholder="e.g. 2"
                           value={a.excessPct}
                           onChange={(e) => {
                             const next = [...accRows];
@@ -1429,6 +1545,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                         <input
                           type="number"
                           step="0.01"
+                          placeholder="e.g. 5.00"
                           value={a.budgetRate}
                           onChange={(e) => {
                             const next = [...accRows];
@@ -1526,106 +1643,121 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
             {/* Fabric Budget */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-semibold uppercase text-slate-700">Yarn &amp; Fabric Budget</h3>
+                <div>
+                  <h3 className="text-xs font-semibold uppercase text-slate-700">Yarn &amp; Fabric Budget</h3>
+                  <p className="text-[11px] text-slate-500">
+                    {consumptionFabrics.length > 0
+                      ? `Showing ${consumptionFabrics.length} fabric(s) used in this order's Fabric Consumption.`
+                      : "No fabrics added in Fabric Consumption tab yet — add fabrics there first."}
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={() =>
                     setFabBudLines([
                       ...fabBudLines,
-                      { processId: null, fabricId: null, yarnCountId: null, colorId: null, budgetQty: "0", rate: "0", perUnit: 1 },
+                      {
+                        processId: null,
+                        fabricId: consumptionFabrics[0]?.id ?? null,
+                        yarnCountId: null,
+                        colorId: null,
+                        budgetQty: "",
+                        rate: "",
+                        perUnit: 1,
+                      },
                     ])
                   }
-                  className="text-xs font-medium text-blue-700 hover:underline"
+                  className="text-xs font-medium text-blue-700 hover:underline cursor-pointer"
                 >
                   + Add Line
                 </button>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-left text-slate-500">
-                      <th className="py-1.5 pr-2">Process</th>
-                      <th className="py-1.5 pr-2">Fabric</th>
-                      <th className="py-1.5 pr-2">Qty</th>
-                      <th className="py-1.5 pr-2">Rate</th>
-                      <th className="py-1.5 pr-2">Amount</th>
-                      <th className="py-1.5"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {fabBudLines.map((l, idx) => (
-                      <tr key={idx}>
-                        <td className="py-1.5 pr-2">
-                          <select
-                            value={l.processId ?? ""}
-                            onChange={(e) => {
-                              const next = [...fabBudLines];
-                              next[idx] = { ...l, processId: e.target.value ? Number(e.target.value) : null };
-                              setFabBudLines(next);
-                            }}
-                            className="rounded border border-slate-300 px-2 py-1"
-                          >
-                            <option value="">—</option>
-                            {lookups.processes.map((pr) => (
-                              <option key={pr.id} value={pr.id}>{pr.name}</option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="py-1.5 pr-2">
-                          <select
-                            value={l.fabricId ?? ""}
-                            onChange={(e) => {
-                              const next = [...fabBudLines];
-                              next[idx] = { ...l, fabricId: e.target.value ? Number(e.target.value) : null };
-                              setFabBudLines(next);
-                            }}
-                            className="rounded border border-slate-300 px-2 py-1"
-                          >
-                            <option value="">—</option>
-                            {lookups.fabrics.map((f) => (
-                              <option key={f.id} value={f.id}>{f.name}</option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="py-1.5 pr-2">
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={l.budgetQty}
-                            onChange={(e) => {
-                              const next = [...fabBudLines];
-                              next[idx] = { ...l, budgetQty: e.target.value };
-                              setFabBudLines(next);
-                            }}
-                            className="w-20 rounded border border-slate-300 px-2 py-1"
-                          />
-                        </td>
-                        <td className="py-1.5 pr-2">
-                          <input
-                            type="number"
-                            step="0.01"
-                            value={l.rate}
-                            onChange={(e) => {
-                              const next = [...fabBudLines];
-                              next[idx] = { ...l, rate: e.target.value };
-                              setFabBudLines(next);
-                            }}
-                            className="w-20 rounded border border-slate-300 px-2 py-1"
-                          />
-                        </td>
-                        <td className="py-1.5 pr-2 font-semibold">
-                          ₹{formatNumber((Number(l.budgetQty) * Number(l.rate)) / (l.perUnit || 1))}
-                        </td>
-                        <td className="py-1.5">
-                          <button onClick={() => setFabBudLines(fabBudLines.filter((_, i) => i !== idx))}>
-                            <Trash2 className="h-3.5 w-3.5 text-slate-400" />
-                          </button>
-                        </td>
+              {fabBudLines.length > 0 && (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-left text-slate-500">
+                        <th className="py-1.5 pr-2">Process</th>
+                        <th className="py-1.5 pr-2">Fabric (Order Consumption)</th>
+                        <th className="py-1.5 pr-2">Qty</th>
+                        <th className="py-1.5 pr-2">Rate</th>
+                        <th className="py-1.5 pr-2">Amount</th>
+                        <th className="py-1.5"></th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {fabBudLines.map((l, idx) => (
+                        <tr key={idx}>
+                          <td className="py-1.5 pr-2 min-w-[160px]">
+                            <SmartSelect
+                              compact
+                              value={l.processId ?? ""}
+                              options={yarnFabProcesses.map((pr) => ({ value: pr.id, label: pr.name }))}
+                              placeholder="Process..."
+                              emptyOptionLabel="—"
+                              onChange={(val) => {
+                                const next = [...fabBudLines];
+                                next[idx] = { ...l, processId: val ? Number(val) : null };
+                                setFabBudLines(next);
+                              }}
+                            />
+                          </td>
+                          <td className="py-1.5 pr-2 min-w-[180px]">
+                            <SmartSelect
+                              compact
+                              value={l.fabricId ?? ""}
+                              options={consumptionFabrics.map((f) => ({ value: f.id, label: f.name }))}
+                              placeholder={consumptionFabrics.length > 0 ? "Order Fabric..." : "Add in Consumption tab"}
+                              emptyOptionLabel="—"
+                              onChange={(val) => {
+                                const next = [...fabBudLines];
+                                next[idx] = { ...l, fabricId: val ? Number(val) : null };
+                                setFabBudLines(next);
+                              }}
+                            />
+                          </td>
+                          <td className="py-1.5 pr-2">
+                            <input
+                              type="number"
+                              step="0.01"
+                              placeholder="0"
+                              value={l.budgetQty}
+                              onChange={(e) => {
+                                const next = [...fabBudLines];
+                                next[idx] = { ...l, budgetQty: sanitizeNumericInput(e.target.value, true) };
+                                setFabBudLines(next);
+                              }}
+                              className="w-20 rounded border border-slate-300 px-2 py-1"
+                            />
+                          </td>
+                          <td className="py-1.5 pr-2">
+                            <input
+                              type="number"
+                              step="0.01"
+                              placeholder="0"
+                              value={l.rate}
+                              onChange={(e) => {
+                                const next = [...fabBudLines];
+                                next[idx] = { ...l, rate: sanitizeNumericInput(e.target.value, true) };
+                                setFabBudLines(next);
+                              }}
+                              className="w-20 rounded border border-slate-300 px-2 py-1"
+                            />
+                          </td>
+                          <td className="py-1.5 pr-2 font-semibold">
+                            ₹{formatNumber((Number(l.budgetQty) * Number(l.rate)) / (l.perUnit || 1))}
+                          </td>
+                          <td className="py-1.5">
+                            <button onClick={() => setFabBudLines(fabBudLines.filter((_, i) => i !== idx))}>
+                              <Trash2 className="h-3.5 w-3.5 text-slate-400" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
 
             {/* CMT & Commercial */}
@@ -1639,7 +1771,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                       setCmtBudLines([
                         ...cmtBudLines,
                         {
-                          processId: lookups.processes[0]?.id ?? 0,
+                          processId: cmtProcesses[0]?.id ?? 0,
                           qty: order.totalProdQty || order.totalOrderQty,
                           rate: "0",
                         },
@@ -1652,25 +1784,28 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                 </div>
                 {cmtBudLines.map((c, idx) => (
                   <div key={idx} className="flex items-center gap-2 mb-2">
-                    <select
-                      value={c.processId}
-                      onChange={(e) => {
-                        const next = [...cmtBudLines];
-                        next[idx] = { ...c, processId: Number(e.target.value) };
-                        setCmtBudLines(next);
-                      }}
-                      className="flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
-                    >
-                      {lookups.processes.map((pr) => (
-                        <option key={pr.id} value={pr.id}>{pr.name}</option>
-                      ))}
-                    </select>
+                    <div className="flex-1 min-w-[150px]">
+                      <SmartSelect
+                        compact
+                        allowEmpty={false}
+                        value={c.processId}
+                        options={cmtProcesses.map((pr) => ({ value: pr.id, label: pr.name }))}
+                        onChange={(val) => {
+                          const next = [...cmtBudLines];
+                          next[idx] = { ...c, processId: Number(val) };
+                          setCmtBudLines(next);
+                        }}
+                        placeholder="Process..."
+                      />
+                    </div>
                     <input
                       type="number"
-                      value={c.qty}
+                      placeholder="0"
+                      value={c.qty === 0 ? "" : String(c.qty)}
                       onChange={(e) => {
+                        const clean = sanitizeNumericInput(e.target.value, false);
                         const next = [...cmtBudLines];
-                        next[idx] = { ...c, qty: Number(e.target.value) || 0 };
+                        next[idx] = { ...c, qty: clean === "" ? 0 : Number(clean) };
                         setCmtBudLines(next);
                       }}
                       className="w-20 rounded border border-slate-300 px-2 py-1 text-xs"
@@ -1678,10 +1813,11 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                     <input
                       type="number"
                       step="0.01"
-                      value={c.rate}
+                      placeholder="Rate"
+                      value={c.rate === "0" ? "" : c.rate}
                       onChange={(e) => {
                         const next = [...cmtBudLines];
-                        next[idx] = { ...c, rate: e.target.value };
+                        next[idx] = { ...c, rate: sanitizeNumericInput(e.target.value, true) };
                         setCmtBudLines(next);
                       }}
                       className="w-20 rounded border border-slate-300 px-2 py-1 text-xs"
@@ -1715,27 +1851,32 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                 </div>
                 {comBudLines.map((c, idx) => (
                   <div key={idx} className="flex items-center gap-2 mb-2">
-                    <select
-                      value={c.commercialHeadId}
-                      onChange={(e) => {
-                        const next = [...comBudLines];
-                        next[idx] = { ...c, commercialHeadId: Number(e.target.value) };
-                        setComBudLines(next);
-                      }}
-                      className="flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
-                    >
-                      {lookups.commercialHeads.map((h) => (
-                        <option key={h.id} value={h.id}>{h.name}</option>
-                      ))}
-                    </select>
+                      <SmartSelect
+                        compact
+                        allowEmpty={false}
+                        value={c.commercialHeadId}
+                        options={lookups.commercialHeads.map((h) => ({ value: h.id, label: h.name }))}
+                        placeholder="Commercial Head..."
+                        onChange={(val) => {
+                          const next = [...comBudLines];
+                          next[idx] = { ...c, commercialHeadId: Number(val) };
+                          setComBudLines(next);
+                        }}
+                        quickAdd={{
+                          catalogType: "commercial_heads",
+                          extraPayload: { headType: "EXPENSE" },
+                          placeholderLabel: "Commercial Heads",
+                          onCreated: (created) => addMasterItem("commercialHeads", created),
+                        }}
+                      />
                     <input
                       type="number"
                       step="0.01"
                       placeholder="Amount ₹"
-                      value={c.amount}
+                      value={c.amount === "0" ? "" : c.amount}
                       onChange={(e) => {
                         const next = [...comBudLines];
-                        next[idx] = { ...c, amount: e.target.value };
+                        next[idx] = { ...c, amount: sanitizeNumericInput(e.target.value, true) };
                         setComBudLines(next);
                       }}
                       className="w-24 rounded border border-slate-300 px-2 py-1 text-xs"
@@ -1804,20 +1945,22 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
               <tbody className="divide-y divide-slate-100">
                 {taRows.map((t, idx) => (
                   <tr key={idx}>
-                    <td className="py-1.5 pr-2">
-                      <select
+                    <td className="py-1.5 pr-2 min-w-[140px]">
+                      <SmartSelect
+                        compact
+                        allowEmpty={false}
                         value={t.category}
-                        onChange={(e) => {
+                        options={[
+                          { value: "YARN_TO_FABRIC", label: "Yarn to Fabric" },
+                          { value: "ACCESSORIES", label: "Accessories" },
+                          { value: "PRODUCTION", label: "Production" },
+                        ]}
+                        onChange={(val) => {
                           const next = [...taRows];
-                          next[idx] = { ...t, category: e.target.value as TaRow["category"] };
+                          next[idx] = { ...t, category: String(val) as TaRow["category"] };
                           setTaRows(next);
                         }}
-                        className="rounded border border-slate-300 px-2 py-1"
-                      >
-                        <option value="YARN_TO_FABRIC">Yarn to Fabric</option>
-                        <option value="ACCESSORIES">Accessories</option>
-                        <option value="PRODUCTION">Production</option>
-                      </select>
+                      />
                     </td>
                     <td className="py-1.5 pr-2">
                       <input
@@ -1855,20 +1998,21 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                         className="rounded border border-slate-300 px-2 py-1"
                       />
                     </td>
-                    <td className="py-1.5 pr-2">
-                      <select
+                    <td className="py-1.5 pr-2 min-w-[125px]">
+                      <SmartSelect
+                        compact
+                        allowEmpty={false}
                         value={t.status}
-                        onChange={(e) => {
+                        options={["PENDING", "IN_PROGRESS", "COMPLETED", "DELAYED"].map((st) => ({
+                          value: st,
+                          label: st,
+                        }))}
+                        onChange={(val) => {
                           const next = [...taRows];
-                          next[idx] = { ...t, status: e.target.value as TaRow["status"] };
+                          next[idx] = { ...t, status: String(val) as TaRow["status"] };
                           setTaRows(next);
                         }}
-                        className="rounded border border-slate-300 px-2 py-1"
-                      >
-                        {["PENDING", "IN_PROGRESS", "COMPLETED", "DELAYED"].map((st) => (
-                          <option key={st} value={st}>{st}</option>
-                        ))}
-                      </select>
+                      />
                     </td>
                     <td className="py-1.5">
                       <button

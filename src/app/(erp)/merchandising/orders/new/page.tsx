@@ -4,22 +4,23 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Save, Loader2 } from "lucide-react";
+import { MasterSuggestionInput } from "@/components/MasterSuggestionInput";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
+import { sanitizeNumericInput } from "@/lib/utils";
 
 interface BootstrapData {
   parties: { id: number; name: string; isBuyer: boolean }[];
   merchandisers: { id: number; name: string }[];
   styles: { id: number; name: string; code: string | null }[];
   currencies: { id: number; code: string; symbol: string; exchangeRate: string }[];
-  sizes: { id: number; name: string }[];
-  garmentTypes: { id: number; name: string }[];
-  countries: { id: number; name: string }[];
 }
 
 export default function NewOrderPage() {
   const router = useRouter();
+  const toast = useToast();
   const [lookups, setLookups] = useState<BootstrapData | null>(null);
   const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     orderNo: "",
@@ -30,6 +31,7 @@ export default function NewOrderPage() {
     buyerId: 0,
     merchandiserId: 0,
     styleId: 0,
+    styleDescription: "",
     orderType: "CONFIRMED",
     classification: "EXPORT",
     deliveryTerms: "FOB",
@@ -40,9 +42,6 @@ export default function NewOrderPage() {
     currencyId: 0,
     conversionRate: "1",
     remarks: "",
-    garmentTypeIds: [] as number[],
-    sizeIds: [] as number[],
-    countryIds: [] as number[],
   });
 
   useEffect(() => {
@@ -61,19 +60,8 @@ export default function NewOrderPage() {
       });
   }, []);
 
-  function toggleId(field: "garmentTypeIds" | "sizeIds" | "countryIds", id: number) {
-    setForm((prev) => {
-      const list = prev[field];
-      return {
-        ...prev,
-        [field]: list.includes(id) ? list.filter((x) => x !== id) : [...list, id],
-      };
-    });
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setErr(null);
     setSaving(true);
     try {
       const res = await fetch("/api/v1/merchandising/orders", {
@@ -85,14 +73,16 @@ export default function NewOrderPage() {
           prodExcessPct: form.prodExcessPct || "0",
           merchandiserId: form.merchandiserId || null,
           styleId: form.styleId || null,
+          styleDescription: form.styleDescription.trim() || null,
           currencyId: form.currencyId || null,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to create order");
+      toast.success(`Order ${data.order.orderNo} created!`);
       router.push(`/merchandising/orders/${data.order.id}`);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Error");
+      toast.error(e instanceof Error ? e.message : "Error creating order");
       setSaving(false);
     }
   }
@@ -120,12 +110,6 @@ export default function NewOrderPage() {
         </div>
       </div>
 
-      {err && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
-          {err}
-        </div>
-      )}
-
       {buyers.length === 0 && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
           No Buyers found yet.{" "}
@@ -151,17 +135,13 @@ export default function NewOrderPage() {
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Buyer *</label>
-            <select
-              required
+            <SmartSelect
               value={form.buyerId}
-              onChange={(e) => setForm({ ...form, buyerId: Number(e.target.value) })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            >
-              <option value={0}>Select Buyer...</option>
-              {buyers.map((b) => (
-                <option key={b.id} value={b.id}>{b.name}</option>
-              ))}
-            </select>
+              allowEmpty={false}
+              options={buyers.map((b) => ({ value: b.id, label: b.name }))}
+              onChange={(val) => setForm({ ...form, buyerId: Number(val) })}
+              placeholder="Select Buyer..."
+            />
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Style No *</label>
@@ -175,29 +155,40 @@ export default function NewOrderPage() {
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Style Description</label>
-            <select
-              value={form.styleId}
-              onChange={(e) => setForm({ ...form, styleId: Number(e.target.value) })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            >
-              <option value={0}>Select Style...</option>
-              {lookups.styles.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </select>
+            <MasterSuggestionInput
+              value={form.styleDescription}
+              options={lookups.styles}
+              placeholder="Type style description..."
+              onChange={(nextValue, matchedId) =>
+                setForm({
+                  ...form,
+                  styleDescription: nextValue,
+                  styleId: matchedId,
+                })
+              }
+            />
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Merchandiser</label>
-            <select
+            <SmartSelect
               value={form.merchandiserId}
-              onChange={(e) => setForm({ ...form, merchandiserId: Number(e.target.value) })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            >
-              <option value={0}>Select Merchandiser...</option>
-              {lookups.merchandisers.map((m) => (
-                <option key={m.id} value={m.id}>{m.name}</option>
-              ))}
-            </select>
+              emptyOptionLabel="None"
+              placeholder="Select Merchandiser..."
+              options={lookups.merchandisers.map((m) => ({ value: m.id, label: m.name }))}
+              onChange={(val) => setForm({ ...form, merchandiserId: Number(val) || 0 })}
+              quickAdd={{
+                catalogType: "merchandisers",
+                placeholderLabel: "merchandiser",
+                onCreated: (c) => {
+                  setLookups((prev) =>
+                    prev && !prev.merchandisers.some((x) => x.id === c.id)
+                      ? { ...prev, merchandisers: [...prev.merchandisers, c] }
+                      : prev
+                  );
+                  setForm((prev) => ({ ...prev, merchandiserId: c.id }));
+                },
+              }}
+            />
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Buyer PO Ref</label>
@@ -229,21 +220,27 @@ export default function NewOrderPage() {
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Classification</label>
-            <select
+            <SmartSelect
               value={form.classification}
-              onChange={(e) => setForm({ ...form, classification: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            >
-              <option value="EXPORT">Export</option>
-              <option value="DOMESTIC">Domestic</option>
-            </select>
+              allowEmpty={false}
+              options={[
+                { value: "EXPORT", label: "Export" },
+                { value: "DOMESTIC", label: "Domestic" },
+              ]}
+              onChange={(val) => setForm({ ...form, classification: String(val) })}
+            />
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Currency</label>
-            <select
+            <SmartSelect
               value={form.currencyId}
-              onChange={(e) => {
-                const cId = Number(e.target.value);
+              allowEmpty={false}
+              options={lookups.currencies.map((c) => ({
+                value: c.id,
+                label: `${c.code} (${c.symbol})`,
+              }))}
+              onChange={(val) => {
+                const cId = Number(val);
                 const cur = lookups.currencies.find((c) => c.id === cId);
                 setForm({
                   ...form,
@@ -251,12 +248,7 @@ export default function NewOrderPage() {
                   conversionRate: cur?.exchangeRate ?? "1",
                 });
               }}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            >
-              {lookups.currencies.map((c) => (
-                <option key={c.id} value={c.id}>{c.code} ({c.symbol})</option>
-              ))}
-            </select>
+            />
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Sale Rate / Pc</label>
@@ -265,7 +257,9 @@ export default function NewOrderPage() {
               step="0.01"
               placeholder="e.g. 4.50"
               value={form.saleRate}
-              onChange={(e) => setForm({ ...form, saleRate: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, saleRate: sanitizeNumericInput(e.target.value, true) })
+              }
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
@@ -276,58 +270,11 @@ export default function NewOrderPage() {
               step="0.01"
               placeholder="e.g. 5"
               value={form.prodExcessPct}
-              onChange={(e) => setForm({ ...form, prodExcessPct: e.target.value })}
+              onChange={(e) =>
+                setForm({ ...form, prodExcessPct: sanitizeNumericInput(e.target.value, true) })
+              }
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
-          </div>
-        </div>
-
-        {/* Multi-select Garment Types & Sizes */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-200">
-          <div>
-            <p className="text-xs font-semibold text-slate-700 mb-2">Garment Types in Order</p>
-            <div className="flex flex-wrap gap-1.5">
-              {lookups.garmentTypes.map((g) => {
-                const selected = form.garmentTypeIds.includes(g.id);
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => toggleId("garmentTypeIds", g.id)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-medium border cursor-pointer ${
-                      selected
-                        ? "bg-slate-900 text-white border-slate-900"
-                        : "bg-white text-slate-700 border-slate-300"
-                    }`}
-                  >
-                    {g.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <p className="text-xs font-semibold text-slate-700 mb-2">Order Sizes</p>
-            <div className="flex flex-wrap gap-1.5">
-              {lookups.sizes.map((s) => {
-                const selected = form.sizeIds.includes(s.id);
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => toggleId("sizeIds", s.id)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-medium border cursor-pointer ${
-                      selected
-                        ? "bg-blue-700 text-white border-blue-700"
-                        : "bg-white text-slate-700 border-slate-300"
-                    }`}
-                  >
-                    {s.name}
-                  </button>
-                );
-              })}
-            </div>
           </div>
         </div>
 

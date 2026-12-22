@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { formatDate } from "@/lib/utils";
+import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
 
 interface TaRow {
   id: number;
@@ -20,6 +22,7 @@ interface TaRow {
 
 export default function TimeAndActionPage() {
   const [tasks, setTasks] = useState<TaRow[]>([]);
+  const toast = useToast();
 
   async function load() {
     const res = await fetch("/api/v1/merchandising/ta");
@@ -43,7 +46,12 @@ export default function TimeAndActionPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: task.id, status: nextStatus }),
     });
-    if (res.ok) await load();
+    if (res.ok) {
+      toast.success(`Updated T&A milestone to ${nextStatus}`);
+      await load();
+    } else {
+      toast.error("Failed to update milestone status");
+    }
   }
 
   return (
@@ -86,16 +94,17 @@ export default function TimeAndActionPage() {
                     <td className="py-2.5 px-4 text-xs text-slate-600">
                       {formatDate(t.plannedStart)} → {formatDate(t.plannedEnd)}
                     </td>
-                    <td className="py-2.5 px-4">
-                      <select
+                    <td className="py-2.5 px-4 w-36">
+                      <SmartSelect
+                        compact
+                        allowEmpty={false}
                         value={t.status}
-                        onChange={(e) => updateStatus(t, e.target.value)}
-                        className="rounded border border-slate-300 px-2 py-1 text-xs"
-                      >
-                        {["PENDING", "IN_PROGRESS", "COMPLETED", "DELAYED"].map((st) => (
-                          <option key={st} value={st}>{st}</option>
-                        ))}
-                      </select>
+                        options={["PENDING", "IN_PROGRESS", "COMPLETED", "DELAYED"].map((st) => ({
+                          value: st,
+                          label: st,
+                        }))}
+                        onChange={(val) => updateStatus(t, String(val))}
+                      />
                     </td>
                   </tr>
                 ))}

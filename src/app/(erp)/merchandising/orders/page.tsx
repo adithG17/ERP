@@ -2,10 +2,28 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Search, Download, Printer } from "lucide-react";
-import { formatDate, formatNumber } from "@/lib/utils";
+import { Plus, Search, Download, Printer, Trash2, RotateCcw, ClipboardList, ArrowUpDown } from "lucide-react";
+import { formatDate, formatErpLabel, formatNumber } from "@/lib/utils";
 import { downloadExcelSheet } from "@/core/printing/exportExcel";
 import { SmartSelect } from "@/components/ui/SmartSelect";
+import { useToast } from "@/components/ui/ToastProvider";
+import { useConfirm } from "@/components/ui/dialog";
+import { PageHeader } from "@/components/ui/page-header";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { StatusBadge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { Empty } from "@/components/ui/empty";
+import { NewEntryLink } from "@/components/erp/NewEntryLink";
 
 interface OrderListRow {
   id: number;
@@ -21,13 +39,55 @@ interface OrderListRow {
   totalProdQty: number;
   status: string;
   budgetStatus: string;
+  version: number;
 }
 
 export default function OrdersListPage() {
   const [orders, setOrders] = useState<OrderListRow[]>([]);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
+  const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
   const [loading, setLoading] = useState(true);
+  const toast = useToast();
+  const confirm = useConfirm();
+
+  async function archiveOrder(o: OrderListRow) {
+    const ok = await confirm({
+      title: `Archive order ${o.orderNo}?`,
+      description:
+        "It will be hidden from active lists and dropdowns, and can be restored anytime from the Archived status filter.",
+      confirmLabel: "Archive Order",
+      variant: "destructive",
+    });
+    if (!ok) return;
+    const res = await fetch(`/api/v1/merchandising/orders/${o.id}`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: o.version }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      toast.error(data.error ?? "Failed to archive order");
+      return;
+    }
+    toast.success(`Order ${o.orderNo} archived`);
+    await load();
+  }
+
+  async function restoreOrder(o: OrderListRow) {
+    const res = await fetch(`/api/v1/merchandising/orders/${o.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "RESTORE", version: o.version }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      toast.error(data.error ?? "Failed to restore order");
+      return;
+    }
+    toast.success(`Order ${o.orderNo} restored`);
+    await load();
+  }
 
   async function load() {
     setLoading(true);
@@ -56,155 +116,262 @@ export default function OrdersListPage() {
   }, [status]);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Buyer Orders</h1>
-          <p className="text-sm text-slate-500">
-            Manage order quantity matrices, fabric consumption, accessory BOMs, budgets, and T&amp;A.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => downloadExcelSheet(orders as unknown as Record<string, unknown>[], "buyer_orders")}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-          >
-            <Download className="h-3.5 w-3.5" /> Export Excel
-          </button>
-          <Link
-            href="/merchandising/orders/new"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-          >
-            <Plus className="h-4 w-4" /> New Buyer Order
-          </Link>
-        </div>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Buyer Orders"
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                downloadExcelSheet(
+                  orders as unknown as Record<string, unknown>[],
+                  "buyer_orders"
+                )
+              }
+            >
+              <Download data-icon="inline-start" /> Export Excel
+            </Button>
+            <NewEntryLink
+              href="/merchandising/orders/new"
+              label="New Buyer Order"
+            />
+          </>
+        }
+      />
 
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-2">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && load()}
-            placeholder="Search order no or style no..."
-            className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm"
-          />
-        </div>
-        <div className="w-48">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap lg:grid lg:grid-cols-[1fr_minmax(0,26rem)_1fr] items-stretch sm:items-center gap-2.5">
+        <div className="w-full sm:w-48">
           <SmartSelect
             value={status}
+            aria-label="Filter by status"
             placeholder="All Statuses"
             emptyOptionLabel="All Statuses"
-            options={["DRAFT", "CONFIRMED", "IN_PRODUCTION", "CLOSED", "CANCELLED"].map((s) => ({
+            options={[
+              "DRAFT",
+              "CONFIRMED",
+              "IN_PRODUCTION",
+              "CLOSED",
+              "CANCELLED",
+              "ARCHIVED",
+            ].map((s) => ({
               value: s,
-              label: s,
+              label: formatErpLabel(s),
             }))}
             onChange={(val) => setStatus(String(val))}
           />
         </div>
-        <button
-          onClick={load}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white cursor-pointer"
-        >
-          Search
-        </button>
+        <div className="relative w-full sm:flex-1 sm:max-w-md sm:mx-auto lg:flex-none lg:w-full">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && load()}
+            placeholder="Search order no or style no..."
+            aria-label="Search orders"
+            className="pl-10 pr-4 h-9 rounded-full"
+          />
+        </div>
+        <div className="flex items-center justify-end gap-2 shrink-0">
+          <Button variant="secondary" onClick={load}>
+            Search
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+            title="Toggle sort order"
+          >
+            <ArrowUpDown data-icon="inline-start" />
+            {sortDir === "asc" ? "Oldest first" : "Newest first"}
+          </Button>
+        </div>
       </div>
 
       {loading ? (
-        <div className="p-8 text-center text-sm text-slate-500">Loading orders...</div>
+        <TableContainer>
+          <TableSkeleton rows={6} cols={7} />
+        </TableContainer>
       ) : orders.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          No buyer orders found. Click &ldquo;New Buyer Order&rdquo; to create one.
+        <div className="rounded-lg border border-border bg-card shadow-xs">
+          <Empty
+            icon={<ClipboardList />}
+            title="No buyer orders found"
+            description="Adjust your search or status filter, or create a new buyer order."
+            action={
+              <Link
+                href="/merchandising/orders/new"
+                className={buttonVariants({ size: "sm" })}
+              >
+                <Plus data-icon="inline-start" /> New Buyer Order
+              </Link>
+            }
+          />
         </div>
       ) : (
         <>
           {/* Desktop Table */}
-          <div className="hidden md:block rounded-xl border border-slate-200 bg-white overflow-hidden">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
-                  <th className="py-2.5 px-4">Order No</th>
-                  <th className="py-2.5 px-4">Style</th>
-                  <th className="py-2.5 px-4">Buyer</th>
-                  <th className="py-2.5 px-4">Delivery</th>
-                  <th className="py-2.5 px-4 text-right">Ord Qty</th>
-                  <th className="py-2.5 px-4 text-right">Prod Qty</th>
-                  <th className="py-2.5 px-4">Status / Budget</th>
-                  <th className="py-2.5 px-4">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {orders.map((o) => (
-                  <tr key={o.id} className="hover:bg-slate-50">
-                    <td className="py-2.5 px-4 font-semibold text-slate-900">
-                      <Link href={`/merchandising/orders/${o.id}`} className="text-blue-700 hover:underline">
+          <TableContainer className="hidden lg:block">
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Order No</TableHead>
+                  <TableHead>Style</TableHead>
+                  <TableHead>Buyer</TableHead>
+                  <TableHead>Delivery</TableHead>
+                  <TableHead className="text-right">Ord Qty</TableHead>
+                  <TableHead className="text-right">Prod Qty</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {[...orders]
+                  .sort((a, b) => {
+                    const cmp = a.orderDate.localeCompare(b.orderDate) || a.id - b.id;
+                    return sortDir === "asc" ? cmp : -cmp;
+                  })
+                  .map((o) => (
+                  <TableRow key={o.id}>
+                    <TableCell>
+                      <Link
+                        href={`/merchandising/orders/${o.id}`}
+                        className="font-mono text-xs font-semibold text-link hover:underline whitespace-nowrap"
+                      >
                         {o.orderNo}
                       </Link>
-                    </td>
-                    <td className="py-2.5 px-4 text-slate-700">{o.styleNo}</td>
-                    <td className="py-2.5 px-4 text-slate-700">{o.buyerName ?? "—"}</td>
-                    <td className="py-2.5 px-4 text-slate-600">{formatDate(o.deliveryDate)}</td>
-                    <td className="py-2.5 px-4 text-right font-medium">{formatNumber(o.totalOrderQty, 0)}</td>
-                    <td className="py-2.5 px-4 text-right text-slate-600">{formatNumber(o.totalProdQty, 0)}</td>
-                    <td className="py-2.5 px-4">
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-                          {o.status}
-                        </span>
-                        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
-                          Bud: {o.budgetStatus}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-4">
-                      <div className="flex items-center gap-2">
+                    </TableCell>
+                    <TableCell className="text-sm font-medium text-foreground">
+                      {o.styleNo}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {o.buyerName ?? "—"}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                      {formatDate(o.deliveryDate)}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">
+                      {formatNumber(o.totalOrderQty, 0)}
+                    </TableCell>
+                    <TableCell className="text-right text-muted-foreground tabular-nums">
+                      {formatNumber(o.totalProdQty, 0)}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={o.status} />
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center justify-end gap-1.5">
                         <Link
                           href={`/merchandising/orders/${o.id}`}
-                          className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-50"
+                          className={buttonVariants({ variant: "outline", size: "xs" })}
                         >
                           Open
                         </Link>
                         <Link
                           href={`/merchandising/orders/${o.id}/print`}
-                          className="rounded border border-slate-300 p-1 text-slate-600 hover:bg-slate-50"
+                          className={buttonVariants({ variant: "ghost", size: "icon-xs" })}
                           title="Print A4 Sheet"
+                          aria-label={`Print ${o.orderNo}`}
                         >
-                          <Printer className="h-3.5 w-3.5" />
+                          <Printer />
                         </Link>
+                        {o.status === "ARCHIVED" ? (
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            onClick={() => restoreOrder(o)}
+                            title="Restore Order"
+                          >
+                            <RotateCcw data-icon="inline-start" /> Restore
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            onClick={() => archiveOrder(o)}
+                            title="Archive Order"
+                            aria-label={`Archive ${o.orderNo}`}
+                            className="text-muted-foreground hover:text-destructive hover:bg-destructive-subtle"
+                          >
+                            <Trash2 />
+                          </Button>
+                        )}
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </TableBody>
+            </Table>
+          </TableContainer>
 
-          {/* Mobile Cards */}
-          <div className="md:hidden space-y-3">
-            {orders.map((o) => (
-              <Link
+          {/* Mobile & Tablet Cards */}
+          <div className="lg:hidden flex flex-col gap-3">
+            {[...orders]
+              .sort((a, b) => {
+                const cmp = a.orderDate.localeCompare(b.orderDate) || a.id - b.id;
+                return sortDir === "asc" ? cmp : -cmp;
+              })
+              .map((o) => (
+              <div
                 key={o.id}
-                href={`/merchandising/orders/${o.id}`}
-                className="block rounded-xl border border-slate-200 bg-white p-4 space-y-2"
+                className="rounded-lg border border-border bg-card p-3.5 shadow-xs flex flex-col gap-2.5"
               >
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-900">{o.orderNo}</span>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold">
-                    {o.status}
-                  </span>
+                <div className="flex items-start justify-between gap-2">
+                  <Link
+                    href={`/merchandising/orders/${o.id}`}
+                    className="font-mono text-sm font-semibold text-link hover:underline"
+                  >
+                    {o.orderNo}
+                  </Link>
+                  <StatusBadge status={o.status} />
                 </div>
-                <div className="text-xs text-slate-600">
-                  {o.buyerName ?? "—"} • Style: {o.styleNo}
+                <div className="text-xs text-muted-foreground">
+                  <span className="text-foreground font-medium">{o.buyerName ?? "—"}</span>
+                  {" · "}Style {o.styleNo}
                 </div>
-                <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-100">
-                  <span>Del: {formatDate(o.deliveryDate)}</span>
-                  <span className="font-semibold text-slate-900">
-                    {formatNumber(o.totalOrderQty, 0)} pcs
-                  </span>
+                <div className="grid grid-cols-3 gap-2 rounded-md bg-muted/50 px-2.5 py-2 text-xs">
+                  <div>
+                    <div className="text-[10px] uppercase text-muted-foreground">Delivery</div>
+                    <div className="font-medium tabular-nums">{formatDate(o.deliveryDate)}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[10px] uppercase text-muted-foreground">Ord Qty</div>
+                    <div className="font-semibold tabular-nums">{formatNumber(o.totalOrderQty, 0)}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[10px] uppercase text-muted-foreground">Prod Qty</div>
+                    <div className="font-medium tabular-nums text-muted-foreground">{formatNumber(o.totalProdQty, 0)}</div>
+                  </div>
                 </div>
-              </Link>
+                <div className="flex items-center justify-end gap-2 pt-0.5">
+                  <Link
+                    href={`/merchandising/orders/${o.id}/print`}
+                    className={buttonVariants({ variant: "outline", size: "xs" })}
+                  >
+                    <Printer data-icon="inline-start" /> Print A4
+                  </Link>
+                  {o.status === "ARCHIVED" ? (
+                    <Button variant="outline" size="xs" onClick={() => restoreOrder(o)}>
+                      <RotateCcw data-icon="inline-start" /> Restore
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="destructive-outline"
+                      size="xs"
+                      onClick={() => archiveOrder(o)}
+                    >
+                      <Trash2 data-icon="inline-start" /> Archive
+                    </Button>
+                  )}
+                  <Link
+                    href={`/merchandising/orders/${o.id}`}
+                    className={buttonVariants({ size: "xs" })}
+                  >
+                    Open
+                  </Link>
+                </div>
+              </div>
             ))}
           </div>
         </>

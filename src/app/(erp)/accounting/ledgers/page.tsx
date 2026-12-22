@@ -1,9 +1,24 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download } from "lucide-react";
+import { BookOpen, Download } from "lucide-react";
 import * as XLSX from "xlsx";
-import { formatDate, formatNumber } from "@/lib/utils";
+import { formatDate, formatErpLabel, formatNumber } from "@/lib/utils";
+import { PageHeader } from "@/components/ui/page-header";
+import { Button } from "@/components/ui/button";
+import { UnderlineTabs } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { Empty } from "@/components/ui/empty";
+import { RecordsToolbar } from "@/components/erp/RecordsToolbar";
 
 interface LedgerRow {
   id: number;
@@ -57,6 +72,9 @@ export default function PartyLedgersAndTaxPage() {
   const [ledgerEntries, setLedgerEntries] = useState<LedgerRow[]>([]);
   const [ageing, setAgeing] = useState<AgeingRow[]>([]);
   const [taxRegister, setTaxRegister] = useState<TaxRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
   useEffect(() => {
     fetch("/api/v1/accounting/vouchers")
@@ -68,6 +86,7 @@ export default function PartyLedgersAndTaxPage() {
           setAgeing(data.ageing ?? []);
           setTaxRegister(data.taxRegister ?? []);
         }
+        setLoading(false);
       });
   }, []);
 
@@ -80,211 +99,289 @@ export default function PartyLedgersAndTaxPage() {
     XLSX.writeFile(wb, `accounting_statements_${new Date().toISOString().slice(0, 10)}.xlsx`);
   }
 
+  const q = search.trim().toLowerCase();
+
+  const filteredBalances = partyBalances
+    .filter((p) => {
+      if (!q) return true;
+      return (
+        (p.partyName ?? "").toLowerCase().includes(q) ||
+        (p.partyType ?? "").toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => {
+      const netA = Number(a.totalCredit) - Number(a.totalDebit);
+      const netB = Number(b.totalCredit) - Number(b.totalDebit);
+      return sortDir === "asc" ? netA - netB : netB - netA;
+    });
+
+  const filteredAgeing = ageing
+    .filter((a) => {
+      if (!q) return true;
+      return (
+        a.billNo.toLowerCase().includes(q) ||
+        (a.partyName ?? "").toLowerCase().includes(q) ||
+        a.bucket.toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => (sortDir === "asc" ? a.ageDays - b.ageDays : b.ageDays - a.ageDays));
+
+  const filteredTax = taxRegister
+    .filter((t) => {
+      if (!q) return true;
+      return (
+        t.billNo.toLowerCase().includes(q) ||
+        (t.partyName ?? "").toLowerCase().includes(q) ||
+        t.billType.toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => {
+      const cmp = a.billDate.localeCompare(b.billDate) || a.id - b.id;
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+
+  const filteredLedger = ledgerEntries
+    .filter((l) => {
+      if (!q) return true;
+      return (
+        (l.partyName ?? "").toLowerCase().includes(q) ||
+        l.refDocNo.toLowerCase().includes(q) ||
+        l.txnType.toLowerCase().includes(q) ||
+        (l.remarks ?? "").toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => {
+      const cmp = a.txnDate.localeCompare(b.txnDate) || a.id - b.id;
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+
+  const activeCount =
+    tab === "BALANCES"
+      ? filteredBalances.length
+      : tab === "AGEING"
+        ? filteredAgeing.length
+        : tab === "TAX"
+          ? filteredTax.length
+          : filteredLedger.length;
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Party Ledgers, Ageing & GST/TDS Statements</h1>
-          <p className="text-sm text-slate-500">
-            Append-only party ledger balances, bill-wise ageing buckets, and statutory tax statements
-          </p>
-        </div>
-        <button
-          onClick={exportExcel}
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm font-medium"
-        >
-          <Download className="w-4 h-4" /> Export Excel (.xlsx)
-        </button>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Party Ledgers, Ageing & GST/TDS Statements"
+        description="Read-only accounting statements derived from posted bills and vouchers."
+        actions={
+          <Button size="sm" onClick={exportExcel}>
+            <Download data-icon="inline-start" /> Export Excel (.xlsx)
+          </Button>
+        }
+      />
 
-      <div className="flex flex-wrap gap-2 border-b border-slate-200">
-        <button
-          onClick={() => setTab("BALANCES")}
-          className={`px-4 py-2 text-sm font-medium border-b-2 ${
-            tab === "BALANCES" ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500"
-          }`}
-        >
-          Party Balances ({partyBalances.length})
-        </button>
-        <button
-          onClick={() => setTab("AGEING")}
-          className={`px-4 py-2 text-sm font-medium border-b-2 ${
-            tab === "AGEING" ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500"
-          }`}
-        >
-          Bill Ageing ({ageing.length})
-        </button>
-        <button
-          onClick={() => setTab("TAX")}
-          className={`px-4 py-2 text-sm font-medium border-b-2 ${
-            tab === "TAX" ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500"
-          }`}
-        >
-          GST & TDS Register ({taxRegister.length})
-        </button>
-        <button
-          onClick={() => setTab("LEDGER")}
-          className={`px-4 py-2 text-sm font-medium border-b-2 ${
-            tab === "LEDGER" ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500"
-          }`}
-        >
-          Recent Ledger Txns ({ledgerEntries.length})
-        </button>
-      </div>
+      <UnderlineTabs
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "BALANCES", label: "Party Balances", count: partyBalances.length },
+          { value: "AGEING", label: "Bill Ageing", count: ageing.length },
+          { value: "TAX", label: "GST & TDS Register", count: taxRegister.length },
+          { value: "LEDGER", label: "Recent Ledger Txns", count: ledgerEntries.length },
+        ]}
+      />
 
-      {tab === "BALANCES" && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-4 py-2.5 text-left">Party</th>
-                <th className="px-4 py-2.5 text-left">Type</th>
-                <th className="px-4 py-2.5 text-right">Total Debit (₹)</th>
-                <th className="px-4 py-2.5 text-right">Total Credit (₹)</th>
-                <th className="px-4 py-2.5 text-right">Net Balance</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {partyBalances.map((p) => {
-                const net = Number(p.totalCredit) - Number(p.totalDebit);
-                return (
-                  <tr key={p.partyId} className="hover:bg-slate-50">
-                    <td className="px-4 py-2.5 font-medium">{p.partyName}</td>
-                    <td className="px-4 py-2.5 text-xs">{p.partyType}</td>
-                    <td className="px-4 py-2.5 text-right">{formatNumber(p.totalDebit, 2)}</td>
-                    <td className="px-4 py-2.5 text-right">{formatNumber(p.totalCredit, 2)}</td>
-                    <td className="px-4 py-2.5 text-right font-semibold">
-                      ₹{formatNumber(Math.abs(net), 2)} {net >= 0 ? "Cr (Payable)" : "Dr (Receivable)"}
-                    </td>
-                  </tr>
-                );
-              })}
-              {partyBalances.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
-                    Party ledger is empty.
-                  </td>
-                </tr>
+      <RecordsToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder={
+          tab === "BALANCES"
+            ? "Search party name or type..."
+            : tab === "AGEING"
+              ? "Search bill no, party, bucket..."
+              : tab === "TAX"
+                ? "Search bill no, party, type..."
+                : "Search party, ref doc, remarks..."
+        }
+        count={activeCount}
+        sortDir={sortDir}
+        onToggleSort={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+        sortLabel={
+          tab === "BALANCES"
+            ? sortDir === "asc"
+              ? "Lowest balance"
+              : "Highest balance"
+            : tab === "AGEING"
+              ? sortDir === "asc"
+                ? "Youngest first"
+                : "Oldest due first"
+              : sortDir === "asc"
+                ? "Oldest first"
+                : "Newest first"
+        }
+      />
+
+      {loading ? (
+        <TableContainer>
+          <TableSkeleton rows={6} cols={tab === "TAX" ? 9 : 6} />
+        </TableContainer>
+      ) : (
+        <>
+          {tab === "BALANCES" && (
+            <TableContainer>
+              {filteredBalances.length === 0 ? (
+                <Empty
+                  icon={<BookOpen />}
+                  title="No party balances found"
+                  description="Adjust your search filter or post bills and vouchers to populate party ledgers."
+                />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead>Party</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead className="text-right">Total Debit (₹)</TableHead>
+                      <TableHead className="text-right">Total Credit (₹)</TableHead>
+                      <TableHead className="text-right">Net Balance</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredBalances.map((p) => {
+                      const net = Number(p.totalCredit) - Number(p.totalDebit);
+                      return (
+                        <TableRow key={p.partyId}>
+                          <TableCell className="font-medium text-foreground">{p.partyName ?? "—"}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground">{formatErpLabel(p.partyType)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{formatNumber(p.totalDebit, 2)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{formatNumber(p.totalCredit, 2)}</TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums whitespace-nowrap">
+                            ₹{formatNumber(Math.abs(net), 2)} {net >= 0 ? "Cr (Payable)" : "Dr (Receivable)"}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
               )}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </TableContainer>
+          )}
 
-      {tab === "AGEING" && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-4 py-2.5 text-left">Bill No</th>
-                <th className="px-4 py-2.5 text-left">Date</th>
-                <th className="px-4 py-2.5 text-left">Party</th>
-                <th className="px-4 py-2.5 text-left">Bucket</th>
-                <th className="px-4 py-2.5 text-right">Age (Days)</th>
-                <th className="px-4 py-2.5 text-right">Outstanding (₹)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {ageing.map((a) => (
-                <tr key={a.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-2.5 font-mono text-blue-700">{a.billNo}</td>
-                  <td className="px-4 py-2.5">{formatDate(a.billDate)}</td>
-                  <td className="px-4 py-2.5">{a.partyName}</td>
-                  <td className="px-4 py-2.5 font-medium">{a.bucket}</td>
-                  <td className="px-4 py-2.5 text-right">{a.ageDays}</td>
-                  <td className="px-4 py-2.5 text-right font-semibold">{formatNumber(a.balanceAmount, 2)}</td>
-                </tr>
-              ))}
-              {ageing.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
-                    No overdue or unpaid passed bills.
-                  </td>
-                </tr>
+          {tab === "AGEING" && (
+            <TableContainer>
+              {filteredAgeing.length === 0 ? (
+                <Empty
+                  icon={<BookOpen />}
+                  title="No overdue or unpaid bills"
+                  description="Passed bills with an outstanding balance will appear here."
+                />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead>Bill No</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Party</TableHead>
+                      <TableHead>Bucket</TableHead>
+                      <TableHead className="text-right">Age (Days)</TableHead>
+                      <TableHead className="text-right">Outstanding (₹)</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredAgeing.map((a) => (
+                      <TableRow key={a.id}>
+                        <TableCell className="font-mono text-xs text-link whitespace-nowrap">{a.billNo}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatDate(a.billDate)}</TableCell>
+                        <TableCell className="font-medium">{a.partyName ?? "—"}</TableCell>
+                        <TableCell className="font-medium text-xs">{a.bucket}</TableCell>
+                        <TableCell className="text-right tabular-nums">{a.ageDays}</TableCell>
+                        <TableCell className="text-right font-semibold tabular-nums">{formatNumber(a.balanceAmount, 2)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               )}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </TableContainer>
+          )}
 
-      {tab === "TAX" && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-4 py-2.5 text-left">Bill No</th>
-                <th className="px-4 py-2.5 text-left">Date</th>
-                <th className="px-4 py-2.5 text-left">Type</th>
-                <th className="px-4 py-2.5 text-left">Party</th>
-                <th className="px-4 py-2.5 text-right">CGST (₹)</th>
-                <th className="px-4 py-2.5 text-right">SGST (₹)</th>
-                <th className="px-4 py-2.5 text-right">IGST (₹)</th>
-                <th className="px-4 py-2.5 text-right">TDS (₹)</th>
-                <th className="px-4 py-2.5 text-right">Net Bill (₹)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {taxRegister.map((t) => (
-                <tr key={t.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-2.5 font-mono text-blue-700">{t.billNo}</td>
-                  <td className="px-4 py-2.5">{formatDate(t.billDate)}</td>
-                  <td className="px-4 py-2.5 text-xs">{t.billType}</td>
-                  <td className="px-4 py-2.5">{t.partyName}</td>
-                  <td className="px-4 py-2.5 text-right">{formatNumber(t.cgstAmount, 2)}</td>
-                  <td className="px-4 py-2.5 text-right">{formatNumber(t.sgstAmount, 2)}</td>
-                  <td className="px-4 py-2.5 text-right">{formatNumber(t.igstAmount, 2)}</td>
-                  <td className="px-4 py-2.5 text-right font-medium">{formatNumber(t.tdsAmount, 2)}</td>
-                  <td className="px-4 py-2.5 text-right font-semibold">{formatNumber(t.netAmount, 2)}</td>
-                </tr>
-              ))}
-              {taxRegister.length === 0 && (
-                <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
-                    No passed tax entries yet.
-                  </td>
-                </tr>
+          {tab === "TAX" && (
+            <TableContainer>
+              {filteredTax.length === 0 ? (
+                <Empty
+                  icon={<BookOpen />}
+                  title="No tax entries found"
+                  description="Passed bills with GST or TDS components will appear here."
+                />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead>Bill No</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Party</TableHead>
+                      <TableHead className="text-right">CGST (₹)</TableHead>
+                      <TableHead className="text-right">SGST (₹)</TableHead>
+                      <TableHead className="text-right">IGST (₹)</TableHead>
+                      <TableHead className="text-right">TDS (₹)</TableHead>
+                      <TableHead className="text-right">Net Bill (₹)</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredTax.map((t) => (
+                      <TableRow key={t.id}>
+                        <TableCell className="font-mono text-xs text-link whitespace-nowrap">{t.billNo}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatDate(t.billDate)}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{formatErpLabel(t.billType)}</TableCell>
+                        <TableCell className="font-medium">{t.partyName ?? "—"}</TableCell>
+                        <TableCell className="text-right tabular-nums">{formatNumber(t.cgstAmount, 2)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{formatNumber(t.sgstAmount, 2)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{formatNumber(t.igstAmount, 2)}</TableCell>
+                        <TableCell className="text-right font-medium tabular-nums">{formatNumber(t.tdsAmount, 2)}</TableCell>
+                        <TableCell className="text-right font-semibold tabular-nums">{formatNumber(t.netAmount, 2)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               )}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </TableContainer>
+          )}
 
-      {tab === "LEDGER" && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-slate-600">
-              <tr>
-                <th className="px-4 py-2.5 text-left">Date</th>
-                <th className="px-4 py-2.5 text-left">Party</th>
-                <th className="px-4 py-2.5 text-left">Type</th>
-                <th className="px-4 py-2.5 text-left">Ref Doc</th>
-                <th className="px-4 py-2.5 text-right">Debit (₹)</th>
-                <th className="px-4 py-2.5 text-right">Credit (₹)</th>
-                <th className="px-4 py-2.5 text-left">Remarks</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {ledgerEntries.map((l) => (
-                <tr key={l.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-2.5">{formatDate(l.txnDate)}</td>
-                  <td className="px-4 py-2.5">{l.partyName}</td>
-                  <td className="px-4 py-2.5 text-xs">{l.txnType}</td>
-                  <td className="px-4 py-2.5 font-mono text-blue-700">{l.refDocNo}</td>
-                  <td className="px-4 py-2.5 text-right">{formatNumber(l.debitAmount, 2)}</td>
-                  <td className="px-4 py-2.5 text-right">{formatNumber(l.creditAmount, 2)}</td>
-                  <td className="px-4 py-2.5 text-slate-500">{l.remarks ?? "—"}</td>
-                </tr>
-              ))}
-              {ledgerEntries.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
-                    No party ledger transactions yet.
-                  </td>
-                </tr>
+          {tab === "LEDGER" && (
+            <TableContainer>
+              {filteredLedger.length === 0 ? (
+                <Empty
+                  icon={<BookOpen />}
+                  title="No ledger transactions found"
+                  description="Posted bills and vouchers automatically record entries here."
+                />
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead>Date</TableHead>
+                      <TableHead>Party</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Ref Doc</TableHead>
+                      <TableHead className="text-right">Debit (₹)</TableHead>
+                      <TableHead className="text-right">Credit (₹)</TableHead>
+                      <TableHead>Remarks</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredLedger.map((l) => (
+                      <TableRow key={l.id}>
+                        <TableCell className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">{formatDate(l.txnDate)}</TableCell>
+                        <TableCell className="font-medium">{l.partyName ?? "—"}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{formatErpLabel(l.txnType)}</TableCell>
+                        <TableCell className="font-mono text-xs text-link whitespace-nowrap">{l.refDocNo}</TableCell>
+                        <TableCell className="text-right tabular-nums">{formatNumber(l.debitAmount, 2)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{formatNumber(l.creditAmount, 2)}</TableCell>
+                        <TableCell className="text-muted-foreground text-xs">{l.remarks ?? "—"}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               )}
-            </tbody>
-          </table>
-        </div>
+            </TableContainer>
+          )}
+        </>
       )}
     </div>
   );

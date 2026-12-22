@@ -1,9 +1,24 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Search, Download } from "lucide-react";
+import { Search, Download, History } from "lucide-react";
 import { downloadExcelSheet } from "@/core/printing/exportExcel";
 import { SmartSelect } from "@/components/ui/SmartSelect";
+import { PageHeader } from "@/components/ui/page-header";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { Empty } from "@/components/ui/empty";
 
 interface AuditRow {
   id: number;
@@ -59,36 +74,30 @@ export default function AuditTrailPage() {
   }, [actionFilter]);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Immutable Audit Trail</h1>
-          <p className="text-sm text-slate-500">
-            Every create, edit, approval, print, login, and backup event logged with user &amp; timestamp.
-          </p>
-        </div>
-        <button
-          onClick={() => downloadExcelSheet(logs as unknown as Record<string, unknown>[], "audit_logs")}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-        >
-          <Download className="h-3.5 w-3.5" /> Export Excel
-        </button>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Immutable Audit Trail"
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              downloadExcelSheet(
+                logs as unknown as Record<string, unknown>[],
+                "audit_logs"
+              )
+            }
+          >
+            <Download data-icon="inline-start" /> Export Excel
+          </Button>
+        }
+      />
 
-      <div className="flex flex-col sm:flex-row gap-2">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && load()}
-            placeholder="Search user, doc no, entity, summary... (press Enter)"
-            className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm"
-          />
-        </div>
-        <div className="w-48">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap lg:grid lg:grid-cols-[1fr_minmax(0,26rem)_1fr] items-stretch sm:items-center gap-2.5">
+        <div className="w-full sm:w-48">
           <SmartSelect
             value={actionFilter}
+            aria-label="Filter by action"
             placeholder="All Actions"
             emptyOptionLabel="All Actions"
             options={[
@@ -105,58 +114,70 @@ export default function AuditTrailPage() {
             onChange={(val) => setActionFilter(String(val))}
           />
         </div>
-        <button
-          onClick={load}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white cursor-pointer"
-        >
-          Filter
-        </button>
+        <div className="relative w-full sm:flex-1 sm:max-w-md sm:mx-auto lg:flex-none lg:w-full">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && load()}
+            placeholder="Search user, doc no, entity, summary..."
+            aria-label="Search audit trail"
+            className="pl-10 pr-4 h-9 rounded-full"
+          />
+        </div>
+        <div className="flex items-center justify-end gap-2 shrink-0">
+          <Button variant="secondary" onClick={load} className="w-full sm:w-auto">
+            Filter
+          </Button>
+        </div>
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+      <TableContainer>
         {loading ? (
-          <div className="p-8 text-center text-sm text-slate-500">Loading audit logs...</div>
+          <TableSkeleton rows={6} cols={6} />
         ) : logs.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">No audit entries found.</div>
+          <Empty
+            icon={<History />}
+            title="No audit entries found"
+            description="Try adjusting your search or action filter."
+          />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
-                  <th className="py-2.5 px-3">Timestamp</th>
-                  <th className="py-2.5 px-3">User</th>
-                  <th className="py-2.5 px-3">Action</th>
-                  <th className="py-2.5 px-3">Module / Entity</th>
-                  <th className="py-2.5 px-3">Doc No</th>
-                  <th className="py-2.5 px-3">Summary</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {logs.map((l) => (
-                  <tr key={l.id} className="hover:bg-slate-50">
-                    <td className="py-2 px-3 text-xs text-slate-500 whitespace-nowrap">
-                      {new Date(l.createdAt).toLocaleString("en-IN")}
-                    </td>
-                    <td className="py-2 px-3 font-medium text-slate-900">{l.username}</td>
-                    <td className="py-2 px-3">
-                      <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-800">
-                        {l.action}
-                      </span>
-                    </td>
-                    <td className="py-2 px-3 text-xs text-slate-600">
-                      {l.moduleCode} / {l.entityType}
-                    </td>
-                    <td className="py-2 px-3 font-mono text-xs text-blue-700">
-                      {l.documentNo ?? "—"}
-                    </td>
-                    <td className="py-2 px-3 text-slate-700">{l.summary}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Timestamp</TableHead>
+                <TableHead>User</TableHead>
+                <TableHead>Action</TableHead>
+                <TableHead>Module / Entity</TableHead>
+                <TableHead>Doc No</TableHead>
+                <TableHead>Summary</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {logs.map((l) => (
+                <TableRow key={l.id}>
+                  <TableCell className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                    {new Date(l.createdAt).toLocaleString("en-IN")}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs font-semibold">
+                    {l.username}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="secondary">{l.action}</Badge>
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {l.moduleCode} / {l.entityType}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-foreground">
+                    {l.documentNo ?? "—"}
+                  </TableCell>
+                  <TableCell className="text-xs text-foreground">{l.summary}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
-      </div>
+      </TableContainer>
     </div>
   );
 }

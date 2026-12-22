@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Save,
   Plus,
@@ -14,11 +14,16 @@ import {
   Check,
   X,
   ArrowLeft,
+  RotateCcw,
 } from "lucide-react";
 import { formatDate, formatNumber, sanitizeNumericInput } from "@/lib/utils";
 import { filterProcessesByCategory } from "@/lib/masterFilters";
 import { SmartSelect } from "@/components/ui/SmartSelect";
 import { useToast } from "@/components/ui/ToastProvider";
+import { useConfirm } from "@/components/ui/dialog";
+import { UnderlineTabs } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/badge";
 
 interface LookupItem {
   id: number;
@@ -165,6 +170,7 @@ const TABS = [
 ] as const;
 
 export function OrderWorkspace({ orderId }: { orderId: number }) {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialTab = (searchParams.get("tab") as (typeof TABS)[number]["key"]) || "overview";
 
@@ -195,6 +201,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState(false);
   const toast = useToast();
+  const confirm = useConfirm();
 
   function addMasterItem(
     key: keyof BootstrapLookups,
@@ -405,8 +412,44 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
     await loadAll();
   }
 
+  async function handleArchiveToggle(action: "ARCHIVE" | "RESTORE") {
+    if (!order) return;
+    if (action === "ARCHIVE") {
+      const ok = await confirm({
+        title: `Archive order ${order.orderNo}?`,
+        description:
+          "It will be hidden from active lists and dropdowns, and can be restored from the Archived filter.",
+        confirmLabel: "Archive Order",
+        variant: "destructive",
+      });
+      if (!ok) return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/v1/merchandising/orders/${order.id}`, {
+        method: action === "ARCHIVE" ? "DELETE" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, version: order.version }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? "Failed to update archive state");
+        return;
+      }
+      if (action === "ARCHIVE") {
+        toast.success(`Order ${order.orderNo} archived`);
+        router.push("/merchandising/orders");
+      } else {
+        toast.success(`Order ${order.orderNo} restored`);
+        await loadAll();
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if (loading || !order || !lookups) {
-    return <div className="p-8 text-sm text-slate-500">Loading order workspace...</div>;
+    return <div className="p-8 text-sm text-muted-foreground">Loading order workspace...</div>;
   }
 
   const buyers = lookups.parties.filter((p) => p.isBuyer);
@@ -454,83 +497,105 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
   return (
     <div className="space-y-4">
       {/* Unified Order Header & Key Specs Bar */}
-      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-4 py-3 border-b border-slate-200">
+      <div className="rounded-lg border border-border bg-card overflow-hidden">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-4 py-3 border-b border-border">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href="/merchandising/orders"
-              className="rounded border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 shrink-0"
+              className="rounded border border-border p-1.5 text-muted-foreground hover:bg-muted/50 shrink-0"
               title="Back to Orders"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
             <div className="min-w-0">
               <div className="flex flex-wrap items-baseline gap-2.5">
-                <h1 className="text-lg font-bold text-slate-900">{order.orderNo}</h1>
-                <span className="text-xs font-medium text-slate-500">{order.status}</span>
+                <h1 className="text-lg font-bold text-foreground">{order.orderNo}</h1>
+                <StatusBadge status={order.status} />
               </div>
               {order.buyerRefNo && (
-                <div className="text-xs text-slate-500 truncate">PO Ref: {order.buyerRefNo}</div>
+                <div className="text-xs text-muted-foreground truncate">PO Ref: {order.buyerRefNo}</div>
               )}
             </div>
           </div>
-          <Link
-            href={`/merchandising/orders/${order.id}/print`}
-            className="inline-flex items-center gap-1.5 rounded border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 shrink-0"
-          >
-            <Printer className="h-3.5 w-3.5" /> Print A4 Sheet
-          </Link>
+          <div className="flex items-center gap-2 shrink-0">
+            {order.status === "ARCHIVED" ? (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleArchiveToggle("RESTORE")}
+                className="inline-flex items-center gap-1.5 rounded border border-input px-3 py-1.5 text-xs font-semibold text-foreground/90 hover:bg-muted/50 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> Restore Order
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleArchiveToggle("ARCHIVE")}
+                className="inline-flex items-center gap-1.5 rounded border border-input px-3 py-1.5 text-xs font-semibold text-destructive-subtle-foreground hover:bg-destructive-subtle hover:border-destructive-border cursor-pointer"
+                title="Archive (Delete) Order"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Archive
+              </button>
+            )}
+            <Link
+              href={`/merchandising/orders/${order.id}/print`}
+              className="inline-flex items-center gap-1.5 rounded border border-input px-3 py-1.5 text-xs font-semibold text-foreground/90 hover:bg-muted/50"
+            >
+              <Printer className="h-3.5 w-3.5" /> Print A4 Sheet
+            </Link>
+          </div>
         </div>
 
         {/* Single-Row Tabular Key Metrics */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 bg-slate-50 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-border bg-muted/60 text-xs">
           <div className="px-3.5 py-2 min-w-0">
-            <div className="text-[11px] text-slate-500">Buyer / Style</div>
-            <div className="font-semibold text-slate-900 truncate">{buyerName}</div>
-            <div className="text-[11px] text-slate-500 truncate">{order.styleNo}</div>
+            <div className="text-[11px] text-muted-foreground">Buyer / Style</div>
+            <div className="font-semibold text-foreground truncate">{buyerName}</div>
+            <div className="text-[11px] text-muted-foreground truncate">{order.styleNo}</div>
           </div>
           <div className="px-3.5 py-2">
-            <div className="text-[11px] text-slate-500">Order → Delivery</div>
-            <div className="font-semibold text-slate-900">{formatDate(order.deliveryDate)}</div>
-            <div className="text-[11px] text-slate-500">Ord {formatDate(order.orderDate)}</div>
+            <div className="text-[11px] text-muted-foreground">Order → Delivery</div>
+            <div className="font-semibold text-foreground">{formatDate(order.deliveryDate)}</div>
+            <div className="text-[11px] text-muted-foreground">Ord {formatDate(order.orderDate)}</div>
           </div>
           <div className="px-3.5 py-2">
-            <div className="text-[11px] text-slate-500">Order / Prod Qty</div>
-            <div className="font-semibold text-slate-900">
+            <div className="text-[11px] text-muted-foreground">Order / Prod Qty</div>
+            <div className="font-semibold text-foreground">
               {formatNumber(order.totalOrderQty || totalOrd, 0)} /{" "}
               {formatNumber(order.totalProdQty || totalProd, 0)} pcs
             </div>
-            <div className="text-[11px] text-slate-500">Excess +{order.prodExcessPct}%</div>
+            <div className="text-[11px] text-muted-foreground">Excess +{order.prodExcessPct}%</div>
           </div>
           <div className="px-3.5 py-2">
-            <div className="text-[11px] text-slate-500">Est. Total Fabric Wt</div>
-            <div className="font-bold text-blue-700">{formatNumber(totalFabKg, 2)} kg</div>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-[11px] text-muted-foreground">Est. Total Fabric Wt</div>
+            <div className="font-bold text-link">{formatNumber(totalFabKg, 2)} kg</div>
+            <div className="text-[11px] text-muted-foreground">
               {consumptionFabrics.length} fabric{consumptionFabrics.length === 1 ? "" : "s"}
             </div>
           </div>
           <div className="px-3.5 py-2">
-            <div className="text-[11px] text-slate-500">Sale Value</div>
-            <div className="font-semibold text-slate-900">₹{formatNumber(salesInr, 0)}</div>
-            <div className="text-[11px] text-slate-500">
+            <div className="text-[11px] text-muted-foreground">Sale Value</div>
+            <div className="font-semibold text-foreground">₹{formatNumber(salesInr, 0)}</div>
+            <div className="text-[11px] text-muted-foreground">
               {orderCurrency}
               {formatNumber(order.saleRate)}/pc
             </div>
           </div>
           <div className="px-3.5 py-2">
-            <div className="text-[11px] text-slate-500">Est. Profit</div>
-            <div className={`font-bold ${estProfit >= 0 ? "text-emerald-700" : "text-red-700"}`}>
+            <div className="text-[11px] text-muted-foreground">Est. Profit</div>
+            <div className={`font-bold ${estProfit >= 0 ? "text-success-subtle-foreground" : "text-destructive-subtle-foreground"}`}>
               ₹{formatNumber(estProfit, 0)}
             </div>
-            <div className="text-[11px] text-slate-500">Cost ₹{formatNumber(totalBudCost, 0)}</div>
+            <div className="text-[11px] text-muted-foreground">Cost ₹{formatNumber(totalBudCost, 0)}</div>
           </div>
         </div>
       </div>
 
       {/* Optimistic Concurrency Conflict Warning */}
       {conflict && (
-        <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-sm font-medium text-red-800">
+        <div className="rounded-lg border border-destructive-border bg-destructive-subtle px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-sm font-medium text-destructive-subtle-foreground">
             <AlertTriangle className="h-5 w-5 shrink-0" />
             <span>
               Version Conflict: Another user updated this record while you were editing. Your changes were NOT overwritten.
@@ -538,36 +603,25 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
           </div>
           <button
             onClick={loadAll}
-            className="inline-flex items-center gap-1.5 rounded bg-red-700 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded bg-destructive px-3 py-1.5 text-xs font-semibold text-destructive-foreground cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" /> Refresh Latest Data
           </button>
         </div>
       )}
 
-      {/* Clean Underline Tabs */}
-      <div className="flex overflow-x-auto border-b border-slate-200 gap-1">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            className={`whitespace-nowrap px-3.5 py-2 text-xs font-semibold border-b-2 -mb-px transition-colors cursor-pointer ${
-              tab === t.key
-                ? "border-slate-900 text-slate-900"
-                : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <UnderlineTabs
+        value={tab}
+        onChange={(next) => setTab(next)}
+        options={TABS.map((t) => ({ value: t.key, label: t.label }))}
+      />
 
       {/* TAB 1: Overview & Photos */}
       {tab === "overview" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+          <div className="lg:col-span-2 rounded-lg border border-border bg-card p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Order Header Details</h2>
+              <h2 className="text-sm font-semibold text-foreground">Order Header Details</h2>
               <button
                 disabled={saving}
                 onClick={() =>
@@ -596,14 +650,14 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                     "Order header"
                   )
                 }
-                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground cursor-pointer"
               >
                 <Save className="h-3.5 w-3.5" /> Save Header
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Buyer</label>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">Buyer</label>
                 <SmartSelect
                   value={order.buyerId}
                   allowEmpty={false}
@@ -613,15 +667,15 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Style No</label>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">Style No</label>
                 <input
                   value={order.styleNo}
                   onChange={(e) => setOrder({ ...order, styleNo: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                  className="w-full rounded-lg border border-input px-2.5 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Status</label>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">Status</label>
                 <SmartSelect
                   value={order.status}
                   allowEmpty={false}
@@ -633,69 +687,69 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Order Date</label>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">Order Date</label>
                 <input
                   type="date"
                   value={order.orderDate}
                   onChange={(e) => setOrder({ ...order, orderDate: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                  className="w-full rounded-lg border border-input px-2.5 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Delivery Date</label>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">Delivery Date</label>
                 <input
                   type="date"
                   value={order.deliveryDate}
                   onChange={(e) => setOrder({ ...order, deliveryDate: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                  className="w-full rounded-lg border border-input px-2.5 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Prod Excess %</label>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">Prod Excess %</label>
                 <input
                   type="number"
                   step="0.01"
                   value={order.prodExcessPct}
                   onChange={(e) => setOrder({ ...order, prodExcessPct: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                  className="w-full rounded-lg border border-input px-2.5 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Sale Rate / Pc</label>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">Sale Rate / Pc</label>
                 <input
                   type="number"
                   step="0.01"
                   value={order.saleRate}
                   onChange={(e) => setOrder({ ...order, saleRate: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                  className="w-full rounded-lg border border-input px-2.5 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Exchange Rate</label>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">Exchange Rate</label>
                 <input
                   type="number"
                   step="0.01"
                   value={order.conversionRate}
                   onChange={(e) => setOrder({ ...order, conversionRate: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                  className="w-full rounded-lg border border-input px-2.5 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Remarks</label>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">Remarks</label>
                 <input
                   value={order.remarks ?? ""}
                   onChange={(e) => setOrder({ ...order, remarks: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+                  className="w-full rounded-lg border border-input px-2.5 py-2 text-sm"
                 />
               </div>
             </div>
           </div>
 
           {/* Style Photos & Tech Packs */}
-          <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+          <div className="rounded-lg border border-border bg-card p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Style Photos &amp; Tech Packs</h2>
-              <label className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+              <h2 className="text-sm font-semibold text-foreground">Style Photos &amp; Tech Packs</h2>
+              <label className="inline-flex items-center gap-1 rounded-lg border border-input px-2.5 py-1.5 text-xs font-semibold text-foreground/90 hover:bg-muted/50 cursor-pointer">
                 <Upload className="h-3.5 w-3.5" /> Upload
                 <input
                   type="file"
@@ -706,7 +760,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
               </label>
             </div>
             {attachments.length === 0 ? (
-              <p className="text-xs text-slate-500 py-6 text-center">
+              <p className="text-xs text-muted-foreground py-6 text-center">
                 No style photos or tech-pack PDFs uploaded yet.
               </p>
             ) : (
@@ -714,7 +768,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                 {attachments.map((att) => (
                   <div
                     key={att.id}
-                    className="rounded-lg border border-slate-200 p-2 flex items-center justify-between gap-2"
+                    className="rounded-lg border border-border p-2 flex items-center justify-between gap-2"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       {att.mimeType.startsWith("image/") && (
@@ -722,21 +776,21 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                         <img
                           src={`/api/v1/files/${att.filePath}`}
                           alt={att.fileName}
-                          className="h-12 w-12 rounded object-cover border border-slate-200"
+                          className="h-12 w-12 rounded object-cover border border-border"
                         />
                       )}
                       <a
                         href={`/api/v1/files/${att.filePath}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="truncate text-xs font-medium text-blue-700 hover:underline"
+                        className="truncate text-xs font-medium text-link hover:underline"
                       >
                         {att.fileName}
                       </a>
                     </div>
                     <button
                       onClick={() => deleteAttachment(att.id)}
-                      className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                      className="p-1 text-muted-foreground hover:text-destructive cursor-pointer"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -750,13 +804,13 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
 
       {/* TAB 2: Qty Matrix */}
       {tab === "matrix" && (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+        <div className="rounded-lg border border-border bg-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h2 className="text-sm font-semibold text-foreground">
                 Color Combo × Size Quantity Matrix
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted-foreground">
                 Total Order: <b>{formatNumber(totalOrd, 0)}</b> pcs • Total Prod (+{order.prodExcessPct}%):{" "}
                 <b>{formatNumber(totalProd, 0)}</b> pcs
               </p>
@@ -778,7 +832,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                     },
                   ])
                 }
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold"
+                className="inline-flex items-center gap-1 rounded-lg border border-input px-3 py-1.5 text-xs font-semibold"
               >
                 <Plus className="h-3.5 w-3.5" /> Add Row
               </button>
@@ -787,7 +841,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                 onClick={() =>
                   saveSection({ section: "qty_matrix", rows: qtyRows }, "Quantity matrix")
                 }
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground cursor-pointer"
               >
                 <Save className="h-3.5 w-3.5" /> Save Matrix
               </button>
@@ -797,7 +851,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
+                <tr className="border-b border-border text-left text-xs text-muted-foreground">
                   <th className="py-2 pr-3">Color Combo</th>
                   <th className="py-2 pr-3">Size</th>
                   <th className="py-2 pr-3">Order Qty</th>
@@ -807,7 +861,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                   <th className="py-2"></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-border/70">
                 {qtyRows.map((row, idx) => (
                   <tr key={idx}>
                     <td className="py-1.5 pr-3 min-w-[180px]">
@@ -868,7 +922,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                           next[idx] = { ...row, orderQty: oq, prodQty: pq };
                           setQtyRows(next);
                         }}
-                        className="w-24 rounded border border-slate-300 px-2 py-1.5 text-sm"
+                        className="w-24 rounded border border-input px-2 py-1.5 text-sm"
                       />
                     </td>
                     <td className="py-1.5 pr-3">
@@ -883,7 +937,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                           next[idx] = { ...row, prodQty: clean === "" ? 0 : Number(clean) };
                           setQtyRows(next);
                         }}
-                        className="w-24 rounded border border-slate-300 px-2 py-1.5 text-sm"
+                        className="w-24 rounded border border-input px-2 py-1.5 text-sm"
                       />
                     </td>
                     <td className="py-1.5 pr-3">
@@ -898,7 +952,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                           next[idx] = { ...row, packQty: clean === "" ? 0 : Number(clean) };
                           setQtyRows(next);
                         }}
-                        className="w-24 rounded border border-slate-300 px-2 py-1.5 text-sm"
+                        className="w-24 rounded border border-input px-2 py-1.5 text-sm"
                       />
                     </td>
                     <td className="py-1.5 pr-3">
@@ -912,14 +966,14 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                           next[idx] = { ...row, saleRate: sanitizeNumericInput(e.target.value, true) };
                           setQtyRows(next);
                         }}
-                        className="w-24 rounded border border-slate-300 px-2 py-1.5 text-sm"
+                        className="w-24 rounded border border-input px-2 py-1.5 text-sm"
                       />
                     </td>
                     <td className="py-1.5">
                       <button
                         type="button"
                         onClick={() => setQtyRows(qtyRows.filter((_, i) => i !== idx))}
-                        className="text-slate-400 hover:text-red-600"
+                        className="text-muted-foreground hover:text-destructive"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -934,13 +988,13 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
 
       {/* TAB 3: Fabric Consumption */}
       {tab === "consumption" && (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+        <div className="rounded-lg border border-border bg-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h2 className="text-sm font-semibold text-foreground">
                 Portion-Wise Fabric Consumption &amp; GSM / Dia
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted-foreground">
                 Estimated total fabric weight: <b>{formatNumber(totalFabKg, 2)} kg</b>
               </p>
             </div>
@@ -964,7 +1018,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                     },
                   ])
                 }
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold"
+                className="inline-flex items-center gap-1 rounded-lg border border-input px-3 py-1.5 text-xs font-semibold"
               >
                 <Plus className="h-3.5 w-3.5" /> Add Portion
               </button>
@@ -973,7 +1027,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                 onClick={() =>
                   saveSection({ section: "consumption", rows: consumptions }, "Fabric consumption")
                 }
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground cursor-pointer"
               >
                 <Save className="h-3.5 w-3.5" /> Save Consumption
               </button>
@@ -983,7 +1037,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-left text-slate-500">
+                <tr className="border-b border-border text-left text-muted-foreground">
                   <th className="py-2 pr-2">Portion</th>
                   <th className="py-2 pr-2">Fabric</th>
                   <th className="py-2 pr-2">Knit Dia</th>
@@ -994,7 +1048,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                   <th className="py-2"></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-border/70">
                 {consumptions.map((row, idx) => (
                   <tr key={idx}>
                     <td className="py-1.5 pr-2 min-w-[140px]">
@@ -1084,7 +1138,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                           next[idx] = { ...row, greyGsm: clean ? Number(clean) : null };
                           setConsumptions(next);
                         }}
-                        className="w-16 rounded border border-slate-300 px-2 py-1"
+                        className="w-16 rounded border border-input px-2 py-1"
                       />
                     </td>
                     <td className="py-1.5 pr-2">
@@ -1098,7 +1152,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                           next[idx] = { ...row, finishGsm: clean ? Number(clean) : null };
                           setConsumptions(next);
                         }}
-                        className="w-16 rounded border border-slate-300 px-2 py-1"
+                        className="w-16 rounded border border-input px-2 py-1"
                       />
                     </td>
                     <td className="py-1.5 pr-2">
@@ -1112,14 +1166,14 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                           next[idx] = { ...row, pieceWeightGm: sanitizeNumericInput(e.target.value, true) };
                           setConsumptions(next);
                         }}
-                        className="w-20 rounded border border-slate-300 px-2 py-1"
+                        className="w-20 rounded border border-input px-2 py-1"
                       />
                     </td>
                     <td className="py-1.5">
                       <button
                         type="button"
                         onClick={() => setConsumptions(consumptions.filter((_, i) => i !== idx))}
-                        className="text-slate-400 hover:text-red-600"
+                        className="text-muted-foreground hover:text-destructive"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -1135,9 +1189,9 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
       {/* TAB 4: Programs & CMT */}
       {tab === "programs" && (
         <div className="space-y-5">
-          <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
+          <div className="rounded-lg border border-border bg-card p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h2 className="text-sm font-semibold text-foreground">
                 Yarn-to-Fabric Programs &amp; Garment CMT Sequence
               </h2>
               <button
@@ -1148,14 +1202,14 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                     "Programs & CMT sequence"
                   )
                 }
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground cursor-pointer"
               >
                 <Save className="h-3.5 w-3.5" /> Save Both
               </button>
             </div>
 
             <div className="flex items-center justify-between pt-2">
-              <span className="text-xs font-semibold text-slate-700">Yarn / Fabric Process Programs</span>
+              <span className="text-xs font-semibold text-foreground/90">Yarn / Fabric Process Programs</span>
               <button
                 type="button"
                 onClick={() =>
@@ -1174,7 +1228,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                     },
                   ])
                 }
-                className="text-xs font-medium text-blue-700 hover:underline"
+                className="text-xs font-medium text-link hover:underline"
               >
                 + Add Fabric Program
               </button>
@@ -1183,7 +1237,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 text-left text-slate-500">
+                  <tr className="border-b border-border text-left text-muted-foreground">
                     <th className="py-1.5 pr-2">Process</th>
                     <th className="py-1.5 pr-2">Fabric</th>
                     <th className="py-1.5 pr-2">Yarn Count</th>
@@ -1193,7 +1247,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                     <th className="py-1.5"></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-border/70">
                   {programs.map((p, idx) => (
                     <tr key={idx}>
                       <td className="py-1.5 pr-2 min-w-[160px]">
@@ -1276,7 +1330,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                             next[idx] = { ...p, reqKgs: sanitizeNumericInput(e.target.value, true) };
                             setPrograms(next);
                           }}
-                          className="w-20 rounded border border-slate-300 px-2 py-1"
+                          className="w-20 rounded border border-input px-2 py-1"
                         />
                       </td>
                       <td className="py-1.5 pr-2">
@@ -1290,14 +1344,14 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                             next[idx] = { ...p, lossPct: sanitizeNumericInput(e.target.value, true) };
                             setPrograms(next);
                           }}
-                          className="w-16 rounded border border-slate-300 px-2 py-1"
+                          className="w-16 rounded border border-input px-2 py-1"
                         />
                       </td>
                       <td className="py-1.5">
                         <button
                           type="button"
                           onClick={() => setPrograms(programs.filter((_, i) => i !== idx))}
-                          className="text-slate-400 hover:text-red-600"
+                          className="text-muted-foreground hover:text-destructive"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -1308,8 +1362,8 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
               </table>
             </div>
 
-            <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-              <span className="text-xs font-semibold text-slate-700">Garment CMT Process Sequence</span>
+            <div className="flex items-center justify-between pt-4 border-t border-border">
+              <span className="text-xs font-semibold text-foreground/90">Garment CMT Process Sequence</span>
               <button
                 type="button"
                 onClick={() =>
@@ -1325,7 +1379,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                     },
                   ])
                 }
-                className="text-xs font-medium text-blue-700 hover:underline"
+                className="text-xs font-medium text-link hover:underline"
               >
                 + Add CMT Step
               </button>
@@ -1334,7 +1388,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 text-left text-slate-500">
+                  <tr className="border-b border-border text-left text-muted-foreground">
                     <th className="py-1.5 pr-2">Seq</th>
                     <th className="py-1.5 pr-2">Process</th>
                     <th className="py-1.5 pr-2">Excess %</th>
@@ -1342,7 +1396,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                     <th className="py-1.5"></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-border/70">
                   {cmtSeq.map((c, idx) => (
                     <tr key={idx}>
                       <td className="py-1.5 pr-2">
@@ -1355,7 +1409,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                             next[idx] = { ...c, seqNo: clean === "" ? 0 : Number(clean) };
                             setCmtSeq(next);
                           }}
-                          className="w-14 rounded border border-slate-300 px-2 py-1"
+                          className="w-14 rounded border border-input px-2 py-1"
                         />
                       </td>
                       <td className="py-1.5 pr-2 min-w-[160px]">
@@ -1383,7 +1437,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                             next[idx] = { ...c, excessPct: sanitizeNumericInput(e.target.value, true) };
                             setCmtSeq(next);
                           }}
-                          className="w-20 rounded border border-slate-300 px-2 py-1"
+                          className="w-20 rounded border border-input px-2 py-1"
                         />
                       </td>
                       <td className="py-1.5 pr-2">
@@ -1397,14 +1451,14 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                             next[idx] = { ...c, ratePerPcs: sanitizeNumericInput(e.target.value, true) };
                             setCmtSeq(next);
                           }}
-                          className="w-24 rounded border border-slate-300 px-2 py-1"
+                          className="w-24 rounded border border-input px-2 py-1"
                         />
                       </td>
                       <td className="py-1.5">
                         <button
                           type="button"
                           onClick={() => setCmtSeq(cmtSeq.filter((_, i) => i !== idx))}
-                          className="text-slate-400 hover:text-red-600"
+                          className="text-muted-foreground hover:text-destructive"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -1420,9 +1474,9 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
 
       {/* TAB 5: Accessory BOM */}
       {tab === "accessories" && (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+        <div className="rounded-lg border border-border bg-card p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900">Accessory Requirements (BOM)</h2>
+            <h2 className="text-sm font-semibold text-foreground">Accessory Requirements (BOM)</h2>
             <div className="flex gap-2">
               <button
                 type="button"
@@ -1442,7 +1496,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                     },
                   ])
                 }
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold"
+                className="inline-flex items-center gap-1 rounded-lg border border-input px-3 py-1.5 text-xs font-semibold"
               >
                 <Plus className="h-3.5 w-3.5" /> Add Accessory
               </button>
@@ -1463,7 +1517,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                     "Accessory BOM"
                   )
                 }
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground cursor-pointer"
               >
                 <Save className="h-3.5 w-3.5" /> Save BOM
               </button>
@@ -1473,7 +1527,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-left text-slate-500">
+                <tr className="border-b border-border text-left text-muted-foreground">
                   <th className="py-2 pr-2">Accessory Item</th>
                   <th className="py-2 pr-2">Cons / Pc</th>
                   <th className="py-2 pr-2">Excess %</th>
@@ -1482,7 +1536,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                   <th className="py-2"></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-border/70">
                 {accRows.map((a, idx) => {
                   const baseQty = order.totalProdQty || order.totalOrderQty || 0;
                   const reqQty =
@@ -1514,52 +1568,49 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                         <input
                           type="number"
                           step="0.0001"
-                          placeholder="e.g. 1"
                           value={a.consumption}
                           onChange={(e) => {
                             const next = [...accRows];
                             next[idx] = { ...a, consumption: e.target.value };
                             setAccRows(next);
                           }}
-                          className="w-24 rounded border border-slate-300 px-2 py-1"
+                          className="w-24 rounded border border-input px-2 py-1 text-right"
                         />
                       </td>
                       <td className="py-1.5 pr-2">
                         <input
                           type="number"
                           step="0.01"
-                          placeholder="e.g. 2"
                           value={a.excessPct}
                           onChange={(e) => {
                             const next = [...accRows];
                             next[idx] = { ...a, excessPct: e.target.value };
                             setAccRows(next);
                           }}
-                          className="w-16 rounded border border-slate-300 px-2 py-1"
+                          className="w-16 rounded border border-input px-2 py-1 text-right"
                         />
                       </td>
-                      <td className="py-1.5 pr-2 font-semibold text-slate-800">
+                      <td className="py-1.5 pr-2 font-semibold text-foreground">
                         {formatNumber(reqQty, 2)}
                       </td>
                       <td className="py-1.5 pr-2">
                         <input
                           type="number"
                           step="0.01"
-                          placeholder="e.g. 5.00"
                           value={a.budgetRate}
                           onChange={(e) => {
                             const next = [...accRows];
                             next[idx] = { ...a, budgetRate: e.target.value };
                             setAccRows(next);
                           }}
-                          className="w-20 rounded border border-slate-300 px-2 py-1"
+                          className="w-20 rounded border border-input px-2 py-1 text-right"
                         />
                       </td>
                       <td className="py-1.5">
                         <button
                           type="button"
                           onClick={() => setAccRows(accRows.filter((_, i) => i !== idx))}
-                          className="text-slate-400 hover:text-red-600"
+                          className="text-muted-foreground hover:text-destructive"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -1578,74 +1629,71 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
         <div className="space-y-4">
           {/* Summary Banner */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-              <div className="text-xs text-slate-500">Order Sales Value</div>
-              <div className="text-lg font-bold text-slate-900">₹{formatNumber(salesInr)}</div>
+            <div className="rounded-lg border border-border bg-card p-3.5">
+              <div className="text-xs text-muted-foreground">Order Sales Value</div>
+              <div className="text-lg font-bold text-foreground">₹{formatNumber(salesInr)}</div>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-              <div className="text-xs text-slate-500">Total Budget Cost</div>
-              <div className="text-lg font-bold text-slate-900">₹{formatNumber(totalBudCost)}</div>
+            <div className="rounded-lg border border-border bg-card p-3.5">
+              <div className="text-xs text-muted-foreground">Total Budget Cost</div>
+              <div className="text-lg font-bold text-foreground">₹{formatNumber(totalBudCost)}</div>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-              <div className="text-xs text-slate-500">Estimated Profit</div>
-              <div className={`text-lg font-bold ${estProfit >= 0 ? "text-emerald-700" : "text-red-700"}`}>
+            <div className="rounded-lg border border-border bg-card p-3.5">
+              <div className="text-xs text-muted-foreground">Estimated Profit</div>
+              <div className={`text-lg font-bold ${estProfit >= 0 ? "text-success-subtle-foreground" : "text-destructive-subtle-foreground"}`}>
                 ₹{formatNumber(estProfit)}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-3.5 flex flex-col justify-between">
-              <div className="text-xs text-slate-500">Workflow ({budgetStatus})</div>
+            <div className="rounded-lg border border-border bg-card p-3.5 flex flex-col justify-between">
+              <div className="text-xs text-muted-foreground">Workflow ({budgetStatus})</div>
               <div className="flex flex-wrap gap-1.5 mt-1">
                 {budgetStatus !== "APPROVED" && (
                   <>
-                    <button
-                      onClick={saveBudget}
-                      className="rounded bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
-                    >
+                    <Button size="xs" variant="outline" onClick={saveBudget}>
                       Save
-                    </button>
-                    <button
-                      onClick={() => budgetWorkflow("SUBMIT")}
-                      className="rounded bg-blue-700 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
-                    >
+                    </Button>
+                    <Button size="xs" onClick={() => budgetWorkflow("SUBMIT")}>
                       Submit
-                    </button>
+                    </Button>
                   </>
                 )}
                 {budgetStatus === "SUBMITTED" && (
                   <>
-                    <button
+                    <Button
+                      size="xs"
+                      variant="success"
                       onClick={() => budgetWorkflow("APPROVE")}
-                      className="inline-flex items-center gap-0.5 rounded bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
                     >
-                      <Check className="h-3 w-3" /> Approve
-                    </button>
-                    <button
+                      <Check data-icon="inline-start" /> Approve
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="destructive"
                       onClick={() => budgetWorkflow("REJECT")}
-                      className="inline-flex items-center gap-0.5 rounded bg-red-600 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
                     >
-                      <X className="h-3 w-3" /> Reject
-                    </button>
+                      <X data-icon="inline-start" /> Reject
+                    </Button>
                   </>
                 )}
                 {budgetStatus === "APPROVED" && (
-                  <button
+                  <Button
+                    size="xs"
+                    variant="outline"
                     onClick={() => budgetWorkflow("REOPEN")}
-                    className="rounded border border-slate-300 px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
                   >
                     Reopen
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-5">
+          <div className="rounded-lg border border-border bg-card p-5 space-y-5">
             {/* Fabric Budget */}
             <div>
               <div className="flex items-center justify-between mb-2">
                 <div>
-                  <h3 className="text-xs font-semibold uppercase text-slate-700">Yarn &amp; Fabric Budget</h3>
-                  <p className="text-[11px] text-slate-500">
+                  <h3 className="text-xs font-semibold uppercase text-foreground/90">Yarn &amp; Fabric Budget</h3>
+                  <p className="text-[11px] text-muted-foreground">
                     {consumptionFabrics.length > 0
                       ? `Showing ${consumptionFabrics.length} fabric(s) used in this order's Fabric Consumption.`
                       : "No fabrics added in Fabric Consumption tab yet — add fabrics there first."}
@@ -1667,7 +1715,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                       },
                     ])
                   }
-                  className="text-xs font-medium text-blue-700 hover:underline cursor-pointer"
+                  className="text-xs font-medium text-link hover:underline cursor-pointer"
                 >
                   + Add Line
                 </button>
@@ -1676,7 +1724,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
                     <thead>
-                      <tr className="border-b border-slate-200 text-left text-slate-500">
+                      <tr className="border-b border-border text-left text-muted-foreground">
                         <th className="py-1.5 pr-2">Process</th>
                         <th className="py-1.5 pr-2">Fabric (Order Consumption)</th>
                         <th className="py-1.5 pr-2">Qty</th>
@@ -1685,7 +1733,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                         <th className="py-1.5"></th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-border/70">
                       {fabBudLines.map((l, idx) => (
                         <tr key={idx}>
                           <td className="py-1.5 pr-2 min-w-[160px]">
@@ -1727,7 +1775,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                                 next[idx] = { ...l, budgetQty: sanitizeNumericInput(e.target.value, true) };
                                 setFabBudLines(next);
                               }}
-                              className="w-20 rounded border border-slate-300 px-2 py-1"
+                              className="w-20 rounded border border-input px-2 py-1"
                             />
                           </td>
                           <td className="py-1.5 pr-2">
@@ -1741,7 +1789,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                                 next[idx] = { ...l, rate: sanitizeNumericInput(e.target.value, true) };
                                 setFabBudLines(next);
                               }}
-                              className="w-20 rounded border border-slate-300 px-2 py-1"
+                              className="w-20 rounded border border-input px-2 py-1"
                             />
                           </td>
                           <td className="py-1.5 pr-2 font-semibold">
@@ -1749,7 +1797,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                           </td>
                           <td className="py-1.5">
                             <button onClick={() => setFabBudLines(fabBudLines.filter((_, i) => i !== idx))}>
-                              <Trash2 className="h-3.5 w-3.5 text-slate-400" />
+                              <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
                             </button>
                           </td>
                         </tr>
@@ -1761,10 +1809,10 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
             </div>
 
             {/* CMT & Commercial */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-t border-slate-200 pt-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-t border-border pt-4">
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-xs font-semibold uppercase text-slate-700">CMT / Stitching Budget</h3>
+                  <h3 className="text-xs font-semibold uppercase text-foreground/90">CMT / Stitching Budget</h3>
                   <button
                     type="button"
                     onClick={() =>
@@ -1777,7 +1825,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                         },
                       ])
                     }
-                    className="text-xs font-medium text-blue-700 hover:underline"
+                    className="text-xs font-medium text-link hover:underline"
                   >
                     + Add CMT
                   </button>
@@ -1808,7 +1856,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                         next[idx] = { ...c, qty: clean === "" ? 0 : Number(clean) };
                         setCmtBudLines(next);
                       }}
-                      className="w-20 rounded border border-slate-300 px-2 py-1 text-xs"
+                      className="w-20 rounded border border-input px-2 py-1 text-xs"
                     />
                     <input
                       type="number"
@@ -1820,10 +1868,10 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                         next[idx] = { ...c, rate: sanitizeNumericInput(e.target.value, true) };
                         setCmtBudLines(next);
                       }}
-                      className="w-20 rounded border border-slate-300 px-2 py-1 text-xs"
+                      className="w-20 rounded border border-input px-2 py-1 text-xs"
                     />
                     <button onClick={() => setCmtBudLines(cmtBudLines.filter((_, i) => i !== idx))}>
-                      <Trash2 className="h-3.5 w-3.5 text-slate-400" />
+                      <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
                     </button>
                   </div>
                 ))}
@@ -1831,7 +1879,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
 
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-xs font-semibold uppercase text-slate-700">Commercial Overheads</h3>
+                  <h3 className="text-xs font-semibold uppercase text-foreground/90">Commercial Overheads</h3>
                   <button
                     type="button"
                     onClick={() =>
@@ -1844,7 +1892,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                         },
                       ])
                     }
-                    className="text-xs font-medium text-blue-700 hover:underline"
+                    className="text-xs font-medium text-link hover:underline"
                   >
                     + Add Head
                   </button>
@@ -1879,10 +1927,10 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                         next[idx] = { ...c, amount: sanitizeNumericInput(e.target.value, true) };
                         setComBudLines(next);
                       }}
-                      className="w-24 rounded border border-slate-300 px-2 py-1 text-xs"
+                      className="w-24 rounded border border-input px-2 py-1 text-xs"
                     />
                     <button onClick={() => setComBudLines(comBudLines.filter((_, i) => i !== idx))}>
-                      <Trash2 className="h-3.5 w-3.5 text-slate-400" />
+                      <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
                     </button>
                   </div>
                 ))}
@@ -1894,9 +1942,9 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
 
       {/* TAB 7: Time & Action */}
       {tab === "ta" && (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+        <div className="rounded-lg border border-border bg-card p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900">Order Time &amp; Action Schedule</h2>
+            <h2 className="text-sm font-semibold text-foreground">Order Time &amp; Action Schedule</h2>
             <div className="flex gap-2">
               <button
                 type="button"
@@ -1916,14 +1964,14 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                     },
                   ])
                 }
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold"
+                className="inline-flex items-center gap-1 rounded-lg border border-input px-3 py-1.5 text-xs font-semibold"
               >
                 <Plus className="h-3.5 w-3.5" /> Add Milestone
               </button>
               <button
                 disabled={saving}
                 onClick={() => saveSection({ section: "ta", rows: taRows }, "T&A schedule")}
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground cursor-pointer"
               >
                 <Save className="h-3.5 w-3.5" /> Save T&amp;A
               </button>
@@ -1933,7 +1981,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-left text-slate-500">
+                <tr className="border-b border-border text-left text-muted-foreground">
                   <th className="py-2 pr-2">Category</th>
                   <th className="py-2 pr-2">Description</th>
                   <th className="py-2 pr-2">Planned Start</th>
@@ -1942,7 +1990,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                   <th className="py-2"></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-border/70">
                 {taRows.map((t, idx) => (
                   <tr key={idx}>
                     <td className="py-1.5 pr-2 min-w-[140px]">
@@ -1970,8 +2018,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                           next[idx] = { ...t, description: e.target.value };
                           setTaRows(next);
                         }}
-                        placeholder="e.g. Knitting Complete"
-                        className="w-48 rounded border border-slate-300 px-2 py-1"
+                        className="w-48 rounded border border-input px-2 py-1"
                       />
                     </td>
                     <td className="py-1.5 pr-2">
@@ -1983,7 +2030,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                           next[idx] = { ...t, plannedStart: e.target.value };
                           setTaRows(next);
                         }}
-                        className="rounded border border-slate-300 px-2 py-1"
+                        className="rounded border border-input px-2 py-1"
                       />
                     </td>
                     <td className="py-1.5 pr-2">
@@ -1995,7 +2042,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                           next[idx] = { ...t, plannedEnd: e.target.value };
                           setTaRows(next);
                         }}
-                        className="rounded border border-slate-300 px-2 py-1"
+                        className="rounded border border-input px-2 py-1"
                       />
                     </td>
                     <td className="py-1.5 pr-2 min-w-[125px]">
@@ -2018,7 +2065,7 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
                       <button
                         type="button"
                         onClick={() => setTaRows(taRows.filter((_, i) => i !== idx))}
-                        className="text-slate-400 hover:text-red-600"
+                        className="text-muted-foreground hover:text-destructive"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

@@ -4,6 +4,23 @@ import { useEffect, useState } from "react";
 import { Save, Plus, Lock, Unlock, CheckCircle2, Loader2 } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import { useToast } from "@/components/ui/ToastProvider";
+import { PageHeader } from "@/components/ui/page-header";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Field, FieldLabel } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge, StatusBadge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface Company {
   id: number;
@@ -112,28 +129,38 @@ export default function CompanyAdminPage() {
   }
 
   if (loading || !company || !settings) {
-    return <div className="p-8 text-sm text-slate-500">Loading administration settings...</div>;
+    return (
+      <div className="flex flex-col gap-5">
+        <Skeleton className="h-7 w-72" />
+        <Card>
+          <CardContent className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <div key={i} className="flex flex-col gap-1.5">
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="h-9 w-full" />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   const activeFy = fys.find((f) => f.isActive);
-  const activeSequences = sequences.filter((s) => !activeFy || s.financialYearId === activeFy.id);
+  const activeSequences = sequences.filter(
+    (s) => !activeFy || s.financialYearId === activeFy.id
+  );
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">
-          Company Profile, Financial Years &amp; Numbering
-        </h1>
-        <p className="text-sm text-slate-500">
-          Single-company/single-unit settings, document prefixes, and financial year rollover.
-        </p>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader title="Company Profile, Financial Years & Numbering" />
 
       {/* Company Profile */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-slate-900">Company Profile (A4 Print Header)</h2>
-          <button
+      <Card>
+        <CardHeader className="flex-row items-center justify-between py-3">
+          <CardTitle>Company Profile (A4 Print Header)</CardTitle>
+          <Button
+            size="sm"
             disabled={saving}
             onClick={() =>
               submitAction(
@@ -141,13 +168,16 @@ export default function CompanyAdminPage() {
                 "Company profile saved."
               )
             }
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
           >
-            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+            {saving ? (
+              <Loader2 className="animate-spin" data-icon="inline-start" />
+            ) : (
+              <Save data-icon="inline-start" />
+            )}
             Save Profile
-          </button>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          </Button>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {[
             { key: "name", label: "Legal Company Name" },
             { key: "shortName", label: "App Header / Short Name" },
@@ -160,277 +190,303 @@ export default function CompanyAdminPage() {
             { key: "city", label: "City" },
             { key: "state", label: "State" },
             { key: "pincode", label: "Pincode" },
-          ].map((f) => (
-            <div key={f.key}>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                {f.label}
-              </label>
-              <input
-                type="text"
-                value={(company[f.key as keyof Company] as string) ?? ""}
-                onChange={(e) =>
-                  setCompany({ ...company, [f.key]: e.target.value })
-                }
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
-              />
-            </div>
-          ))}
-        </div>
-      </section>
+          ].map((f) => {
+            const id = `company-${f.key}`;
+            return (
+              <Field key={f.key}>
+                <FieldLabel htmlFor={id}>{f.label}</FieldLabel>
+                <Input
+                  id={id}
+                  type="text"
+                  value={(company[f.key as keyof Company] as string) ?? ""}
+                  onChange={(e) =>
+                    setCompany({ ...company, [f.key]: e.target.value })
+                  }
+                />
+              </Field>
+            );
+          })}
+        </CardContent>
+      </Card>
 
       {/* Financial Years */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-        <h2 className="text-base font-semibold text-slate-900">Financial Years &amp; Rollover</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {fys.map((fy) => (
-            <div
-              key={fy.id}
-              className="flex items-center justify-between rounded-lg border border-slate-200 p-3.5"
-            >
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-sm text-slate-900">{fy.label}</span>
-                  {fy.isActive && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                      <CheckCircle2 className="h-3 w-3" /> Active
-                    </span>
-                  )}
-                  {fy.isLocked && (
-                    <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700">
-                      Locked
-                    </span>
-                  )}
+      <Card>
+        <CardHeader className="py-3">
+          <CardTitle>Financial Years &amp; Rollover</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="divide-y divide-border border-t border-border">
+            {fys.map((fy) => (
+              <div
+                key={fy.id}
+                className="flex items-center justify-between gap-3 py-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-sm text-foreground">{fy.label}</span>
+                    {fy.isActive && (
+                      <Badge variant="success">
+                        <CheckCircle2 className="size-3" /> Active
+                      </Badge>
+                    )}
+                    {fy.isLocked && <StatusBadge status="LOCKED" />}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1 tabular-nums">
+                    {formatDate(fy.startDate)} – {formatDate(fy.endDate)} · Prefix{" "}
+                    <span className="font-mono">{fy.shortCode}</span>
+                  </p>
                 </div>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {formatDate(fy.startDate)} – {formatDate(fy.endDate)} (Prefix code: {fy.shortCode})
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {!fy.isActive && (
-                  <button
-                    onClick={() =>
-                      submitAction(
-                        { action: "activate_fy", financialYearId: fy.id },
-                        `Activated ${fy.label}`
-                      )
-                    }
-                    className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 cursor-pointer"
-                  >
-                    Set Active
-                  </button>
-                )}
-                <button
-                  onClick={() =>
-                    submitAction(
-                      {
-                        action: "toggle_fy_lock",
-                        financialYearId: fy.id,
-                        isLocked: !fy.isLocked,
-                      },
-                      `${fy.isLocked ? "Unlocked" : "Locked"} ${fy.label}`
-                    )
-                  }
-                  className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 cursor-pointer"
-                  title={fy.isLocked ? "Unlock FY" : "Lock FY"}
-                >
-                  {fy.isLocked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Create new FY */}
-        <div className="border-t border-slate-200 pt-4">
-          <p className="text-xs font-semibold text-slate-700 mb-2">Open New Financial Year</p>
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 items-end">
-            <input
-              placeholder="Code (2027-28)"
-              value={newFy.code}
-              onChange={(e) => setNewFy({ ...newFy, code: e.target.value })}
-              className="rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
-            />
-            <input
-              placeholder="Short (27-28)"
-              value={newFy.shortCode}
-              onChange={(e) => setNewFy({ ...newFy, shortCode: e.target.value })}
-              className="rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
-            />
-            <input
-              placeholder="Label (FY 2027-28)"
-              value={newFy.label}
-              onChange={(e) => setNewFy({ ...newFy, label: e.target.value })}
-              className="rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
-            />
-            <input
-              type="date"
-              value={newFy.startDate}
-              onChange={(e) => setNewFy({ ...newFy, startDate: e.target.value })}
-              className="rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
-            />
-            <input
-              type="date"
-              value={newFy.endDate}
-              onChange={(e) => setNewFy({ ...newFy, endDate: e.target.value })}
-              className="rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
-            />
-            <button
-              onClick={() =>
-                submitAction(
-                  { action: "create_fy", ...newFy },
-                  `Created financial year ${newFy.label}`
-                )
-              }
-              className="inline-flex items-center justify-center gap-1 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" /> Add FY
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* Document Numbering */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-        <h2 className="text-base font-semibold text-slate-900">
-          Document Numbering Sequences ({activeFy?.label})
-        </h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
-                <th className="py-2 pr-4">Document Type</th>
-                <th className="py-2 pr-4">Prefix</th>
-                <th className="py-2 pr-4">Next Number</th>
-                <th className="py-2 pr-4">Padding</th>
-                <th className="py-2">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {activeSequences.map((seq) => (
-                <tr key={seq.id}>
-                  <td className="py-2 pr-4 font-semibold text-slate-800">{seq.docType}</td>
-                  <td className="py-2 pr-4">
-                    <input
-                      value={seq.prefix}
-                      onChange={(e) =>
-                        setSequences((prev) =>
-                          prev.map((s) => (s.id === seq.id ? { ...s, prefix: e.target.value } : s))
-                        )
-                      }
-                      className="rounded border border-slate-300 px-2 py-1 text-sm w-36"
-                    />
-                  </td>
-                  <td className="py-2 pr-4">
-                    <input
-                      type="number"
-                      value={seq.nextNumber}
-                      onChange={(e) =>
-                        setSequences((prev) =>
-                          prev.map((s) =>
-                            s.id === seq.id ? { ...s, nextNumber: Number(e.target.value) } : s
-                          )
-                        )
-                      }
-                      className="rounded border border-slate-300 px-2 py-1 text-sm w-24"
-                    />
-                  </td>
-                  <td className="py-2 pr-4">
-                    <input
-                      type="number"
-                      value={seq.padding}
-                      onChange={(e) =>
-                        setSequences((prev) =>
-                          prev.map((s) =>
-                            s.id === seq.id ? { ...s, padding: Number(e.target.value) } : s
-                          )
-                        )
-                      }
-                      className="rounded border border-slate-300 px-2 py-1 text-sm w-20"
-                    />
-                  </td>
-                  <td className="py-2">
-                    <button
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {!fy.isActive && (
+                    <Button
+                      variant="outline"
+                      size="xs"
                       onClick={() =>
                         submitAction(
-                          { action: "update_sequence", ...seq },
-                          `Saved ${seq.docType} numbering`
+                          { action: "activate_fy", financialYearId: fy.id },
+                          `Activated ${fy.label}`
                         )
                       }
-                      className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-50 cursor-pointer"
                     >
-                      Update
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      Set Active
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    onClick={() =>
+                      submitAction(
+                        {
+                          action: "toggle_fy_lock",
+                          financialYearId: fy.id,
+                          isLocked: !fy.isLocked,
+                        },
+                        `${fy.isLocked ? "Unlocked" : "Locked"} ${fy.label}`
+                      )
+                    }
+                    title={fy.isLocked ? "Unlock FY" : "Lock FY"}
+                    aria-label={fy.isLocked ? `Unlock ${fy.label}` : `Lock ${fy.label}`}
+                  >
+                    {fy.isLocked ? <Unlock /> : <Lock />}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="border-t border-border pt-4 flex flex-col gap-2.5">
+            <p className="text-xs font-semibold text-foreground">Open New Financial Year</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end">
+              <Field>
+                <FieldLabel htmlFor="fy-code">Code</FieldLabel>
+                <Input
+                  id="fy-code"
+                  placeholder="2027-28"
+                  value={newFy.code}
+                  onChange={(e) => setNewFy({ ...newFy, code: e.target.value })}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="fy-short">Short</FieldLabel>
+                <Input
+                  id="fy-short"
+                  placeholder="27-28"
+                  value={newFy.shortCode}
+                  onChange={(e) => setNewFy({ ...newFy, shortCode: e.target.value })}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="fy-label">Label</FieldLabel>
+                <Input
+                  id="fy-label"
+                  placeholder="FY 2027-28"
+                  value={newFy.label}
+                  onChange={(e) => setNewFy({ ...newFy, label: e.target.value })}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="fy-start">Start Date</FieldLabel>
+                <Input
+                  id="fy-start"
+                  type="date"
+                  value={newFy.startDate}
+                  onChange={(e) => setNewFy({ ...newFy, startDate: e.target.value })}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="fy-end">End Date</FieldLabel>
+                <Input
+                  id="fy-end"
+                  type="date"
+                  value={newFy.endDate}
+                  onChange={(e) => setNewFy({ ...newFy, endDate: e.target.value })}
+                />
+              </Field>
+              <Button
+                onClick={() =>
+                  submitAction(
+                    { action: "create_fy", ...newFy },
+                    `Created financial year ${newFy.label}`
+                  )
+                }
+                className="w-full lg:w-auto"
+              >
+                <Plus data-icon="inline-start" /> Add FY
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Document Numbering */}
+      <TableContainer>
+        <div className="border-b border-border px-4 py-3">
+          <h2 className="text-sm font-semibold text-foreground">
+            Document Numbering Sequences ({activeFy?.label})
+          </h2>
         </div>
-      </section>
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>Document Type</TableHead>
+              <TableHead>Prefix</TableHead>
+              <TableHead>Next Number</TableHead>
+              <TableHead>Padding</TableHead>
+              <TableHead className="text-right">Action</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {activeSequences.map((seq) => (
+              <TableRow key={seq.id}>
+                <TableCell className="font-mono text-xs font-semibold">
+                  {seq.docType}
+                </TableCell>
+                <TableCell>
+                  <Input
+                    aria-label={`${seq.docType} prefix`}
+                    value={seq.prefix}
+                    onChange={(e) =>
+                      setSequences((prev) =>
+                        prev.map((s) =>
+                          s.id === seq.id ? { ...s, prefix: e.target.value } : s
+                        )
+                      )
+                    }
+                    className="h-8 w-36 font-mono text-xs"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
+                    type="number"
+                    aria-label={`${seq.docType} next number`}
+                    value={seq.nextNumber}
+                    onChange={(e) =>
+                      setSequences((prev) =>
+                        prev.map((s) =>
+                          s.id === seq.id
+                            ? { ...s, nextNumber: Number(e.target.value) }
+                            : s
+                        )
+                      )
+                    }
+                    className="h-8 w-24 text-xs"
+                  />
+                </TableCell>
+                <TableCell>
+                  <Input
+                    type="number"
+                    aria-label={`${seq.docType} padding`}
+                    value={seq.padding}
+                    onChange={(e) =>
+                      setSequences((prev) =>
+                        prev.map((s) =>
+                          s.id === seq.id ? { ...s, padding: Number(e.target.value) } : s
+                        )
+                      )
+                    }
+                    className="h-8 w-20 text-xs"
+                  />
+                </TableCell>
+                <TableCell className="text-right">
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    onClick={() =>
+                      submitAction(
+                        { action: "update_sequence", ...seq },
+                        `Saved ${seq.docType} numbering`
+                      )
+                    }
+                  >
+                    Update
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
 
       {/* Workflow Options */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-slate-900">Workflow &amp; Lock Controls</h2>
-          <button
+      <Card>
+        <CardHeader className="flex-row items-center justify-between py-3">
+          <CardTitle>Workflow &amp; Lock Controls</CardTitle>
+          <Button
+            size="sm"
             onClick={() =>
               submitAction(
                 { action: "update_settings", ...settings },
                 "Workflow options saved."
               )
             }
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
           >
-            <Save className="h-3.5 w-3.5" /> Save Controls
-          </button>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="flex items-center gap-2.5 text-sm text-slate-700">
-            <input
-              type="checkbox"
+            <Save data-icon="inline-start" /> Save Controls
+          </Button>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <label className="flex items-center gap-2.5 text-sm text-foreground cursor-pointer">
+            <Checkbox
               checked={settings.requireBudgetApproval}
               onChange={(e) =>
                 setSettings({ ...settings, requireBudgetApproval: e.target.checked })
               }
-              className="h-4 w-4 rounded"
             />
             Require management approval on Order Budgets
           </label>
-          <label className="flex items-center gap-2.5 text-sm text-slate-700">
-            <input
-              type="checkbox"
+          <label className="flex items-center gap-2.5 text-sm text-foreground cursor-pointer">
+            <Checkbox
               checked={settings.lockOrdersOnBudget}
               onChange={(e) =>
                 setSettings({ ...settings, lockOrdersOnBudget: e.target.checked })
               }
-              className="h-4 w-4 rounded"
             />
             Lock Order edits after Budget is Approved
           </label>
-          <label className="flex items-center gap-2.5 text-sm text-slate-700">
-            <input
-              type="checkbox"
+          <label className="flex items-center gap-2.5 text-sm text-foreground cursor-pointer">
+            <Checkbox
               checked={settings.allowRateEdit}
               onChange={(e) =>
                 setSettings({ ...settings, allowRateEdit: e.target.checked })
               }
-              className="h-4 w-4 rounded"
             />
             Allow Merchandisers to edit Buyer Sale Rates
           </label>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-slate-600">Backdate Lock Date:</span>
-            <input
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor="backdate-lock" className="whitespace-nowrap">
+              Backdate Lock Date:
+            </FieldLabel>
+            <Input
+              id="backdate-lock"
               type="date"
               value={settings.backdateLockDate ?? ""}
               onChange={(e) =>
                 setSettings({ ...settings, backdateLockDate: e.target.value || null })
               }
-              className="rounded border border-slate-300 px-2.5 py-1.5 text-sm"
+              className="w-44 h-8"
             />
-          </div>
-        </div>
-      </section>
+          </Field>
+        </CardContent>
+      </Card>
     </div>
   );
 }

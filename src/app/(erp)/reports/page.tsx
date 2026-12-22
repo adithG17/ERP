@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { FileSpreadsheet, Printer, ArrowRight } from "lucide-react";
+import { FileSpreadsheet, ArrowRight } from "lucide-react";
+import { PageHeader } from "@/components/ui/page-header";
+import { buttonVariants } from "@/components/ui/button";
 
-const REPORT_CARDS = [
+const REPORT_LINKS = [
   {
     title: "Buyer Order & Budget Summary",
     desc: "Orders, size/combo matrix, BOM & costing approvals, and Legacy A4 Order Spec sheets.",
@@ -36,39 +38,36 @@ const REPORT_CARDS = [
 
 export default function ReportsHubPage() {
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Reports & Executive Excel Exports</h1>
-          <p className="text-sm text-slate-500">
-            Access Legacy Standard A4 print registers and export multi-sheet Excel workbooks across all 10 modules
-          </p>
-        </div>
-        <a
-          href="/api/v1/reports/export"
-          className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-sm font-medium"
-        >
-          <FileSpreadsheet className="w-4 h-4" /> Download Full 10-Module Excel (.xlsx)
-        </a>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {REPORT_CARDS.map((card) => (
-          <Link
-            key={card.title}
-            href={card.href}
-            className="bg-white border border-slate-200 rounded-xl p-5 hover:border-blue-400 transition-colors flex flex-col justify-between gap-4"
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Reports & Exports"
+        actions={
+          <a
+            href="/api/v1/reports/export"
+            className={buttonVariants({ variant: "default", size: "sm" })}
           >
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <h2 className="font-semibold text-slate-900">{card.title}</h2>
-                <Printer className="w-4 h-4 text-slate-400" />
-              </div>
-              <p className="text-xs text-slate-500 leading-relaxed">{card.desc}</p>
+            <FileSpreadsheet data-icon="inline-start" />
+            Export Full Workbook (.xlsx)
+          </a>
+        }
+      />
+
+      <div className="rounded-lg border border-border bg-card shadow-xs divide-y divide-border overflow-hidden">
+        {REPORT_LINKS.map((item) => (
+          <Link
+            key={item.title}
+            href={item.href}
+            className="group flex items-center justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-muted/40"
+          >
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <span className="text-sm font-medium text-foreground">{item.title}</span>
+              <span className="text-xs text-muted-foreground leading-relaxed">
+                {item.desc}
+              </span>
             </div>
-            <div className="inline-flex items-center gap-1 text-xs font-medium text-blue-700">
-              Open Register & A4 Prints <ArrowRight className="w-3.5 h-3.5" />
-            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-link shrink-0 group-hover:translate-x-0.5 transition-transform">
+              Open <ArrowRight className="size-3.5" />
+            </span>
           </Link>
         ))}
       </div>

@@ -2,6 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { DatabaseBackup, Download, Loader2, Terminal } from "lucide-react";
+import { PageHeader } from "@/components/ui/page-header";
+import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { StatusBadge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Empty } from "@/components/ui/empty";
 
 interface BackupRow {
   id: number;
@@ -53,81 +67,83 @@ export default function BackupsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Backups &amp; Snapshots</h1>
-          <p className="text-sm text-slate-500">
-            Download an immediate database snapshot or schedule automated LAN `pg_dump` backups.
-          </p>
-        </div>
-        <button
-          disabled={running}
-          onClick={triggerManualBackup}
-          className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 cursor-pointer"
-        >
-          {running ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Download className="h-4 w-4" />
-          )}
-          Download Manual Backup
-        </button>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Backups & Snapshots"
+        actions={
+          <Button size="sm" disabled={running} onClick={triggerManualBackup}>
+            {running ? (
+              <Loader2 className="animate-spin" data-icon="inline-start" />
+            ) : (
+              <Download data-icon="inline-start" />
+            )}
+            Download Manual Backup
+          </Button>
+        }
+      />
 
-      <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-2">
-        <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-          <Terminal className="h-4 w-4" />
-          Automated Daily LAN Server Backup Scripts
+      <Alert variant="info">
+        <Terminal />
+        <div className="flex flex-col gap-0.5">
+          <AlertTitle>Automated Daily LAN Server Backup Scripts</AlertTitle>
+          <AlertDescription>
+            Schedule{" "}
+            <code className="rounded bg-card/70 px-1 py-0.5 font-mono text-[11px]">
+              scripts/backup.ps1
+            </code>{" "}
+            (Windows Task Scheduler) or{" "}
+            <code className="rounded bg-card/70 px-1 py-0.5 font-mono text-[11px]">
+              scripts/backup.sh
+            </code>{" "}
+            (Linux cron) to dump PostgreSQL and uploaded garment photos daily with 7-day rotation.
+          </AlertDescription>
         </div>
-        <p className="text-xs text-slate-600">
-          Schedule <code className="rounded bg-slate-100 px-1.5 py-0.5">scripts/backup.ps1</code> (Windows Task Scheduler) or{" "}
-          <code className="rounded bg-slate-100 px-1.5 py-0.5">scripts/backup.sh</code> (Linux cron) to dump PostgreSQL + uploaded garment photos daily with 7-day rotation.
-        </p>
-      </div>
+      </Alert>
 
-      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-        <div className="border-b border-slate-200 px-5 py-3 flex items-center gap-2">
-          <DatabaseBackup className="h-4 w-4 text-slate-700" />
-          <h2 className="text-sm font-semibold text-slate-900">Backup History</h2>
+      <TableContainer>
+        <div className="border-b border-border px-4 py-3 flex items-center gap-2">
+          <DatabaseBackup className="size-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold text-foreground">Backup History</h2>
         </div>
         {history.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">
-            No manual snapshots recorded yet. Click &ldquo;Download Manual Backup&rdquo; above to create one.
-          </div>
+          <Empty
+            icon={<DatabaseBackup />}
+            title="No manual snapshots recorded"
+            description="Click “Download Manual Backup” above to capture a JSON snapshot."
+          />
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
-                <th className="py-2.5 px-4">Date &amp; Time</th>
-                <th className="py-2.5 px-4">Type</th>
-                <th className="py-2.5 px-4">File Name</th>
-                <th className="py-2.5 px-4">Size</th>
-                <th className="py-2.5 px-4">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Date &amp; Time</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>File Name</TableHead>
+                <TableHead className="text-right">Size</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {history.map((h) => (
-                <tr key={h.id}>
-                  <td className="py-2.5 px-4 text-xs text-slate-600">
+                <TableRow key={h.id}>
+                  <TableCell className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
                     {new Date(h.createdAt).toLocaleString("en-IN")}
-                  </td>
-                  <td className="py-2.5 px-4 font-medium">{h.backupType}</td>
-                  <td className="py-2.5 px-4 font-mono text-xs">{h.fileName}</td>
-                  <td className="py-2.5 px-4 text-xs">
-                    {h.fileSizeBytes ? `${(h.fileSizeBytes / 1024).toFixed(1)} KB` : "—"}
-                  </td>
-                  <td className="py-2.5 px-4">
-                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                      {h.status}
-                    </span>
-                  </td>
-                </tr>
+                  </TableCell>
+                  <TableCell className="font-medium">{h.backupType}</TableCell>
+                  <TableCell className="font-mono text-xs">{h.fileName}</TableCell>
+                  <TableCell className="text-right text-xs tabular-nums">
+                    {h.fileSizeBytes
+                      ? `${(h.fileSizeBytes / 1024).toFixed(1)} KB`
+                      : "—"}
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge status={h.status} />
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
-      </div>
+      </TableContainer>
     </div>
   );
 }

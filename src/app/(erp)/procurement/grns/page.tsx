@@ -1,42 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Save, Trash2, X, Printer } from "lucide-react";
 import Link from "next/link";
-import { formatDate, formatNumber, sanitizeNumericInput } from "@/lib/utils";
-import { filterGrnParties, type PartyLookup } from "@/lib/masterFilters";
-import { SmartSelect } from "@/components/ui/SmartSelect";
-import { useToast } from "@/components/ui/ToastProvider";
+import { PackageCheck, Printer } from "lucide-react";
+import { formatDate, formatErpLabel, formatNumber } from "@/lib/utils";
+import { formatOrderDisplay, orderSearchText } from "@/lib/orderOptions";
+import { PageHeader } from "@/components/ui/page-header";
+import { buttonVariants } from "@/components/ui/button";
 import {
-  filterFabricsForOrder,
-  orderToSmartOption,
-  type OrderOptionItem,
-} from "@/lib/orderOptions";
-
-interface Lookup {
-  id: number;
-  name: string;
-}
-
-interface PoOptionItem {
-  id: number;
-  poNo: string;
-  poDomain: string;
-  supplierId: number;
-  supplierName: string | null;
-  orderId: number | null;
-  items: {
-    yarnCountId: number | null;
-    fabricId: number | null;
-    accessoryId: number | null;
-    colorId: number | null;
-    lotNo: string | null;
-    itemDescription: string | null;
-    bagsOrRolls: number;
-    poQty: string;
-    rate: string;
-  }[];
-}
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { Empty } from "@/components/ui/empty";
+import { RecordsToolbar } from "@/components/erp/RecordsToolbar";
+import { NewEntryLink } from "@/components/erp/NewEntryLink";
 
 interface GrnRow {
   id: number;
@@ -46,499 +29,121 @@ interface GrnRow {
   stockDomain: string;
   partyName: string | null;
   poNo: string | null;
+  orderNo: string | null;
+  styleNo: string | null;
+  buyerCode: string | null;
+  buyerName: string | null;
   partyDcNo: string | null;
   items: { physicalQty: string }[];
 }
 
 export default function GrnsPage() {
   const [grns, setGrns] = useState<GrnRow[]>([]);
-  const [parties, setParties] = useState<PartyLookup[]>([]);
-  const [pos, setPos] = useState<PoOptionItem[]>([]);
-  const [dcs, setDcs] = useState<{ id: number; dcNo: string }[]>([]);
-  const [orders, setOrders] = useState<OrderOptionItem[]>([]);
-  const [locations, setLocations] = useState<Lookup[]>([]);
-  const [yarnCounts, setYarnCounts] = useState<Lookup[]>([]);
-  const [fabrics, setFabrics] = useState<Lookup[]>([]);
-  const [accessories, setAccessories] = useState<Lookup[]>([]);
-  const [colors, setColors] = useState<Lookup[]>([]);
-  const [creating, setCreating] = useState(false);
-  const toast = useToast();
-
-  const [form, setForm] = useState({
-    grnDate: new Date().toISOString().slice(0, 10),
-    grnType: "PURCHASE_GRN",
-    stockDomain: "YARN",
-    partyId: 0,
-    poId: 0,
-    dcId: 0,
-    orderId: 0,
-    locationId: 0,
-    partyDcNo: "",
-    vehicleNo: "",
-    items: [
-      {
-        yarnCountId: 0,
-        fabricId: 0,
-        accessoryId: 0,
-        colorId: 0,
-        lotNo: "",
-        itemDescription: "",
-        bagsOrRolls: "",
-        docQty: "",
-        physicalQty: "",
-        rate: "",
-      },
-    ],
-  });
-
-  async function reload() {
-    const res = await fetch("/api/v1/procurement/grns");
-    if (res.ok) setGrns((await res.json()).grns);
-  }
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
 
   useEffect(() => {
-    Promise.all([
-      fetch("/api/v1/procurement/grns").then((r) => (r.ok ? r.json() : null)),
-      fetch("/api/v1/masters/bootstrap").then((r) => (r.ok ? r.json() : null)),
-      fetch("/api/v1/procurement/pos").then((r) => (r.ok ? r.json() : null)),
-      fetch("/api/v1/yarn-fabric/dcs").then((r) => (r.ok ? r.json() : null)),
-      fetch("/api/v1/merchandising/orders").then((r) => (r.ok ? r.json() : null)),
-    ]).then(([gData, bData, poData, dcData, oData]) => {
-      if (gData) setGrns(gData.grns);
-      if (bData) {
-        setParties(bData.parties ?? []);
-        setLocations(bData.locations ?? []);
-        setYarnCounts(bData.yarnCounts);
-        setFabrics(bData.fabrics);
-        setAccessories(bData.accessories);
-        setColors(bData.colors);
-      }
-      if (poData) setPos(poData.pos);
-      if (dcData) setDcs(dcData.dcs);
-      if (oData) setOrders(oData.orders);
-    });
+    fetch("/api/v1/procurement/grns")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((gData) => {
+        if (gData) setGrns(gData.grns ?? []);
+        setLoading(false);
+      });
   }, []);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const res = await fetch("/api/v1/procurement/grns", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...form,
-        poId: form.poId || null,
-        dcId: form.dcId || null,
-        orderId: form.orderId || null,
-        locationId: form.locationId || null,
-        items: form.items.map((i) => ({
-          ...i,
-          bagsOrRolls: Number(i.bagsOrRolls || 0),
-          docQty: i.docQty || "0",
-          rate: i.rate || "0",
-          yarnCountId: i.yarnCountId || null,
-          fabricId: i.fabricId || null,
-          accessoryId: i.accessoryId || null,
-          colorId: i.colorId || null,
-        })),
-      }),
+  const filtered = grns
+    .filter((g) => {
+      if (!search.trim()) return true;
+      const s = search.toLowerCase();
+      return (
+        g.grnNo.toLowerCase().includes(s) ||
+        (g.partyName ?? "").toLowerCase().includes(s) ||
+        (g.poNo ?? "").toLowerCase().includes(s) ||
+        (g.partyDcNo ?? "").toLowerCase().includes(s) ||
+        orderSearchText(g).includes(s)
+      );
+    })
+    .sort((a, b) => {
+      const cmp = a.grnDate.localeCompare(b.grnDate) || a.id - b.id;
+      return sortDir === "asc" ? cmp : -cmp;
     });
-    const data = await res.json();
-    if (!res.ok) {
-      toast.error(data.error ?? "Failed to post GRN");
-      return;
-    }
-    toast.success(`Posted GRN ${data.grn.grnNo} to Stock Ledger.`);
-    setCreating(false);
-    await reload();
-  }
-
-  function handlePoSelect(nextPoId: number) {
-    if (!nextPoId) {
-      setForm((prev) => ({ ...prev, poId: 0 }));
-      return;
-    }
-    const po = pos.find((p) => p.id === nextPoId);
-    if (!po) {
-      setForm((prev) => ({ ...prev, poId: nextPoId }));
-      return;
-    }
-    let nextDomain = form.stockDomain;
-    if (po.poDomain === "ACCESSORY") nextDomain = "ACCESSORY";
-    else if (po.poDomain === "GENERAL") nextDomain = "GENERAL";
-    else if (po.poDomain === "YARN_FABRIC") {
-      const hasFabric = po.items.some((it) => Boolean(it.fabricId) && !it.yarnCountId);
-      nextDomain = hasFabric ? "GREY_FABRIC" : "YARN";
-    }
-
-    const mappedItems =
-      po.items.length > 0
-        ? po.items.map((it) => ({
-            yarnCountId: it.yarnCountId ?? 0,
-            fabricId: it.fabricId ?? 0,
-            accessoryId: it.accessoryId ?? 0,
-            colorId: it.colorId ?? 0,
-            lotNo: it.lotNo ?? "",
-            itemDescription: it.itemDescription ?? "",
-            bagsOrRolls: it.bagsOrRolls ? String(it.bagsOrRolls) : "",
-            docQty: it.poQty ? String(it.poQty) : "",
-            physicalQty: it.poQty ? String(it.poQty) : "",
-            rate: it.rate ? String(it.rate) : "",
-          }))
-        : form.items;
-
-    setForm((prev) => ({
-      ...prev,
-      poId: po.id,
-      dcId: 0,
-      grnType: "PURCHASE_GRN",
-      partyId: po.supplierId || prev.partyId,
-      orderId: po.orderId ?? prev.orderId,
-      stockDomain: nextDomain,
-      items: mappedItems,
-    }));
-    toast.info(`Loaded ${po.items.length} item line(s) from ${po.poNo}`);
-  }
-
-  const orderFabrics = filterFabricsForOrder(fabrics, orders, form.orderId);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Goods Receipt Notes (GRN)</h1>
-          <p className="text-sm text-slate-500">
-            Receive PO purchases or Job-Work returns (Knitting/Dyeing), automatically crediting the append-only Stock Ledger.
-          </p>
-        </div>
-        <button
-          onClick={() => setCreating(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white cursor-pointer"
-        >
-          <Plus className="h-4 w-4" /> New GRN
-        </button>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Goods Receipt Notes (GRN)"
+        actions={<NewEntryLink href="/procurement/grns/new" label="New GRN" />}
+      />
 
-      {creating && (
-        <form onSubmit={handleSubmit} className="rounded-xl border border-blue-200 bg-white p-5 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-            <h2 className="text-sm font-semibold text-slate-900">Post Goods Receipt Note</h2>
-            <button type="button" onClick={() => setCreating(false)}><X className="h-4 w-4" /></button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                Linked PO (Select first to auto-fill Party, Domain, Order &amp; Lines)
-              </label>
-              <SmartSelect
-                value={form.poId}
-                emptyOptionLabel="None (Manual / Job-Work Receipt)"
-                placeholder="Select PO to auto-fill..."
-                options={pos.map((p) => ({
-                  value: p.id,
-                  label: p.poNo,
-                  sublabel: `${p.supplierName ?? "Supplier"} • ${p.poDomain} • ${p.items.length} item(s)`,
-                  keywords: `${p.poNo} ${p.supplierName ?? ""} ${p.poDomain}`,
-                }))}
-                onChange={(val) => handlePoSelect(Number(val) || 0)}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">GRN Date</label>
-              <input type="date" required value={form.grnDate} onChange={(e) => setForm({ ...form, grnDate: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Party DC / Bill Ref</label>
-              <input value={form.partyDcNo} onChange={(e) => setForm({ ...form, partyDcNo: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Receipt Type</label>
-              <SmartSelect
-                value={form.grnType}
-                allowEmpty={false}
-                options={[
-                  { value: "PURCHASE_GRN", label: "Purchase GRN" },
-                  { value: "JOB_RECEIPT_GRN", label: "Job-Work Receipt GRN" },
-                  { value: "GENERAL_RECEIPT", label: "General Receipt" },
-                ]}
-                onChange={(val) => {
-                  const nextType = String(val);
-                  const validParties = filterGrnParties(parties, nextType, form.stockDomain);
-                  const partyValid = validParties.some((p) => p.id === form.partyId);
-                  setForm({
-                    ...form,
-                    grnType: nextType,
-                    partyId: partyValid ? form.partyId : 0,
-                  });
-                }}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Stock Store Domain</label>
-              <SmartSelect
-                value={form.stockDomain}
-                allowEmpty={false}
-                options={[
-                  { value: "YARN", label: "Yarn Store" },
-                  { value: "GREY_FABRIC", label: "Grey Fabric Store" },
-                  { value: "DYED_FABRIC", label: "Dyed Fabric Store" },
-                  { value: "ACCESSORY", label: "Accessory Store" },
-                  { value: "GENERAL", label: "General Store" },
-                ]}
-                onChange={(val) => {
-                  const nextDomain = String(val);
-                  const validParties = filterGrnParties(parties, form.grnType, nextDomain);
-                  const partyValid = validParties.some((p) => p.id === form.partyId);
-                  setForm({
-                    ...form,
-                    stockDomain: nextDomain,
-                    partyId: partyValid ? form.partyId : 0,
-                  });
-                }}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Party / Supplier *</label>
-              <SmartSelect
-                value={form.partyId}
-                allowEmpty={false}
-                placeholder="Select Party..."
-                options={filterGrnParties(parties, form.grnType, form.stockDomain).map((p) => ({
-                  value: p.id,
-                  label: p.name,
-                }))}
-                onChange={(val) => setForm({ ...form, partyId: Number(val) })}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Buyer Order</label>
-              <SmartSelect
-                value={form.orderId}
-                emptyOptionLabel="General"
-                placeholder="General"
-                options={orders.map(orderToSmartOption)}
-                onChange={(val) => setForm({ ...form, orderId: Number(val) || 0 })}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Linked Job DC</label>
-              <SmartSelect
-                value={form.dcId}
-                emptyOptionLabel="None"
-                placeholder="None"
-                options={dcs.map((d) => ({ value: d.id, label: d.dcNo }))}
-                onChange={(val) => setForm({ ...form, dcId: Number(val) || 0 })}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Store Location</label>
-              <SmartSelect
-                value={form.locationId}
-                emptyOptionLabel="Default"
-                placeholder="Default"
-                options={locations.map((l) => ({ value: l.id, label: l.name }))}
-                onChange={(val) => setForm({ ...form, locationId: Number(val) || 0 })}
-                quickAdd={{
-                  catalogType: "locations",
-                  placeholderLabel: "store location",
-                  onCreated: (c) => {
-                    setLocations((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
-                    setForm((prev) => ({ ...prev, locationId: c.id }));
-                  },
-                }}
-              />
-            </div>
-          </div>
+      <RecordsToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search GRN no, party, PO, party DC..."
+        count={filtered.length}
+        sortDir={sortDir}
+        onToggleSort={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+      />
 
-          <div className="space-y-2">
-            <div className="flex justify-between items-center">
-              <span className="text-xs font-semibold text-slate-700">Received Lines</span>
-              <button type="button" onClick={() => setForm({ ...form, items: [...form.items, { yarnCountId: 0, fabricId: 0, accessoryId: 0, colorId: 0, lotNo: "", itemDescription: "", bagsOrRolls: "", docQty: "", physicalQty: "", rate: "" }] })} className="text-xs font-medium text-blue-700">+ Add Line</button>
-            </div>
-            {form.items.map((item, idx) => (
-              <div key={idx} className="grid grid-cols-2 sm:grid-cols-[1.1fr_1fr_0.8fr_0.7fr_0.8fr_0.8fr_0.8fr_auto] gap-2 items-end">
-                {form.stockDomain === "ACCESSORY" ? (
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Accessory</label>
-                    <SmartSelect
-                      compact
-                      value={item.accessoryId}
-                      emptyOptionLabel="None"
-                      placeholder="Select Accessory..."
-                      options={accessories.map((a) => ({ value: a.id, label: a.name }))}
-                      onChange={(val) => {
-                        const n = [...form.items];
-                        n[idx] = { ...item, accessoryId: Number(val) || 0 };
-                        setForm({ ...form, items: n });
-                      }}
-                      quickAdd={{
-                        catalogType: "accessories",
-                        placeholderLabel: "accessory",
-                        onCreated: (c) => {
-                          setAccessories((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
-                          const n = [...form.items];
-                          n[idx] = { ...item, accessoryId: c.id };
-                          setForm({ ...form, items: n });
-                        },
-                      }}
-                    />
-                  </div>
-                ) : form.stockDomain === "YARN" ? (
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Yarn Count</label>
-                    <SmartSelect
-                      compact
-                      value={item.yarnCountId}
-                      emptyOptionLabel="None"
-                      placeholder="Select Count..."
-                      options={yarnCounts.map((y) => ({ value: y.id, label: y.name }))}
-                      onChange={(val) => {
-                        const n = [...form.items];
-                        n[idx] = { ...item, yarnCountId: Number(val) || 0 };
-                        setForm({ ...form, items: n });
-                      }}
-                      quickAdd={{
-                        catalogType: "yarn_counts",
-                        placeholderLabel: "yarn count",
-                        onCreated: (c) => {
-                          setYarnCounts((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
-                          const n = [...form.items];
-                          n[idx] = { ...item, yarnCountId: c.id };
-                          setForm({ ...form, items: n });
-                        },
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Fabric</label>
-                    <SmartSelect
-                      compact
-                      value={item.fabricId}
-                      emptyOptionLabel="None"
-                      placeholder="Select Fabric..."
-                      options={orderFabrics.map((f) => ({ value: f.id, label: f.name }))}
-                      onChange={(val) => {
-                        const n = [...form.items];
-                        n[idx] = { ...item, fabricId: Number(val) || 0 };
-                        setForm({ ...form, items: n });
-                      }}
-                      quickAdd={{
-                        catalogType: "fabrics",
-                        placeholderLabel: "fabric",
-                        onCreated: (c) => {
-                          setFabrics((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
-                          const n = [...form.items];
-                          n[idx] = { ...item, fabricId: c.id };
-                          setForm({ ...form, items: n });
-                        },
-                      }}
-                    />
-                  </div>
-                )}
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Color</label>
-                  <SmartSelect
-                    compact
-                    value={item.colorId}
-                    emptyOptionLabel="Grey / None"
-                    placeholder="Grey / None"
-                    options={colors.map((c) => ({ value: c.id, label: c.name }))}
-                    onChange={(val) => {
-                      const n = [...form.items];
-                      n[idx] = { ...item, colorId: Number(val) || 0 };
-                      setForm({ ...form, items: n });
-                    }}
-                    quickAdd={{
-                      catalogType: "colors",
-                      placeholderLabel: "color",
-                      onCreated: (c) => {
-                        setColors((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
-                        const n = [...form.items];
-                        n[idx] = { ...item, colorId: c.id };
-                        setForm({ ...form, items: n });
-                      },
-                    }}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Lot No</label>
-                  <input placeholder="e.g. LOT-12" value={item.lotNo} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, lotNo: e.target.value }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Bags / Rolls</label>
-                  <input type="number" placeholder="e.g. 12" value={item.bagsOrRolls} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, bagsOrRolls: sanitizeNumericInput(e.target.value, false) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Doc Qty (Kg)</label>
-                  <input type="number" step="0.001" placeholder="e.g. 300.000" value={item.docQty} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, docQty: sanitizeNumericInput(e.target.value, true) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Physical Qty *</label>
-                  <input type="number" step="0.001" required placeholder="e.g. 298.500" value={item.physicalQty} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, physicalQty: sanitizeNumericInput(e.target.value, true) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Rate (₹)</label>
-                  <input type="number" step="0.01" placeholder="e.g. 290.00" value={item.rate} onChange={(e) => { const n = [...form.items]; n[idx] = { ...item, rate: sanitizeNumericInput(e.target.value, true) }; setForm({ ...form, items: n }); }} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
-                </div>
-                <div className="pb-1">
-                  <button
-                    type="button"
-                    title="Delete Line"
-                    onClick={() => setForm({ ...form, items: form.items.filter((_, i) => i !== idx) })}
-                    className="text-slate-400 hover:text-red-600 cursor-pointer p-1"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setCreating(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">Cancel</button>
-            <button type="submit" className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white cursor-pointer"><Save className="h-4 w-4" /> Post GRN</button>
-          </div>
-        </form>
-      )}
-
-      <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
-              <th className="py-2.5 px-4">GRN No</th>
-              <th className="py-2.5 px-4">Date</th>
-              <th className="py-2.5 px-4">Type / Domain</th>
-              <th className="py-2.5 px-4">Party</th>
-              <th className="py-2.5 px-4">Party DC / PO</th>
-              <th className="py-2.5 px-4 text-right">Physical Qty</th>
-              <th className="py-2.5 px-4">Print</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {grns.map((g) => {
-              const total = g.items.reduce((s, i) => s + Number(i.physicalQty || 0), 0);
-              return (
-                <tr key={g.id} className="hover:bg-slate-50">
-                  <td className="py-2.5 px-4 font-semibold text-slate-900">{g.grnNo}</td>
-                  <td className="py-2.5 px-4 text-slate-600">{formatDate(g.grnDate)}</td>
-                  <td className="py-2.5 px-4 text-xs">{g.grnType} ({g.stockDomain})</td>
-                  <td className="py-2.5 px-4">{g.partyName ?? "—"}</td>
-                  <td className="py-2.5 px-4 text-xs text-slate-600">{g.partyDcNo ?? "—"} {g.poNo ? `• ${g.poNo}` : ""}</td>
-                  <td className="py-2.5 px-4 text-right font-semibold text-emerald-700">+{formatNumber(total, 3)}</td>
-                  <td className="py-2.5 px-4">
-                    <Link href={`/procurement/grns/${g.id}/print`} className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">
-                      <Printer className="h-3.5 w-3.5" /> A4 GRN
-                    </Link>
-                  </td>
-                </tr>
-              );
-            })}
-            {grns.length === 0 && (
-              <tr><td colSpan={7} className="py-8 text-center text-slate-500">No GRNs posted yet.</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <TableContainer>
+        {loading ? (
+          <TableSkeleton rows={5} cols={7} />
+        ) : filtered.length === 0 ? (
+          <Empty
+            icon={<PackageCheck />}
+            title="No GRNs posted yet"
+            description="Record an inbound GRN to credit received stock to the ledger."
+            action={<NewEntryLink href="/procurement/grns/new" label="New GRN" />}
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>GRN No</TableHead>
+                <TableHead>Date</TableHead>
+                <TableHead>Type / Domain</TableHead>
+                <TableHead>Party</TableHead>
+                <TableHead>Party DC / PO</TableHead>
+                <TableHead className="text-right">Physical Qty</TableHead>
+                <TableHead className="text-right">Print</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.map((g) => {
+                const total = g.items.reduce((s, i) => s + Number(i.physicalQty || 0), 0);
+                return (
+                  <TableRow key={g.id}>
+                    <TableCell className="font-mono text-xs font-semibold">{g.grnNo}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                      {formatDate(g.grnDate)}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {formatErpLabel(g.grnType)} · {formatErpLabel(g.stockDomain)}
+                    </TableCell>
+                    <TableCell className="font-medium">{g.partyName ?? "—"}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {g.partyDcNo ?? "—"}
+                      {g.poNo ? ` · ${g.poNo}` : ""}
+                      {g.orderNo || g.styleNo ? ` · ${formatOrderDisplay(g)}` : ""}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums text-success-subtle-foreground">
+                      +{formatNumber(total, 3)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Link
+                        href={`/procurement/grns/${g.id}/print`}
+                        className={buttonVariants({ variant: "outline", size: "xs" })}
+                      >
+                        <Printer data-icon="inline-start" /> A4 GRN
+                      </Link>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </TableContainer>
     </div>
   );
 }

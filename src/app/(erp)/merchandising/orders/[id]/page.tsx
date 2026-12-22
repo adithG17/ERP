@@ -8,7 +8,7 @@ export default async function OrderDetailPage({
 }) {
   const { id } = await params;
   return (
-    <Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading order...</div>}>
+    <Suspense fallback={<div className="p-8 text-sm text-muted-foreground">Loading order...</div>}>
       <OrderWorkspace orderId={Number(id)} />
     </Suspense>
   );

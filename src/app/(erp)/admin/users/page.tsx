@@ -1,9 +1,27 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Save, Shield, UserPlus } from "lucide-react";
+import { Save, Info } from "lucide-react";
 import { SmartSelect } from "@/components/ui/SmartSelect";
 import { useToast } from "@/components/ui/ToastProvider";
+import { PageHeader } from "@/components/ui/page-header";
+import { Button } from "@/components/ui/button";
+import { Badge, StatusBadge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { UnderlineTabs } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { RecordsToolbar } from "@/components/erp/RecordsToolbar";
+import { NewEntryLink } from "@/components/erp/NewEntryLink";
 
 interface RolePerm {
   moduleCode: string;
@@ -67,36 +85,24 @@ const RESOURCES = [
   { moduleCode: "10-hr-payroll", resourceCode: "payroll", label: "HR: Wages & Payroll Runs" },
 ];
 
+const PERM_FIELDS: { key: keyof Omit<RolePerm, "moduleCode" | "resourceCode">; label: string }[] = [
+  { key: "canView", label: "View" },
+  { key: "canCreate", label: "Create" },
+  { key: "canEdit", label: "Edit" },
+  { key: "canDelete", label: "Delete" },
+  { key: "canApprove", label: "Approve" },
+  { key: "canPrintExport", label: "Print/Export" },
+];
+
 export default function UsersRbacPage() {
+  const [tab, setTab] = useState<"USERS" | "ROLES">("USERS");
   const [users, setUsers] = useState<UserRow[]>([]);
   const [roles, setRoles] = useState<RoleRow[]>([]);
+  const [search, setSearch] = useState("");
   const [selectedRoleId, setSelectedRoleId] = useState<number | null>(null);
   const [matrix, setMatrix] = useState<RolePerm[]>([]);
+  const [loading, setLoading] = useState(true);
   const toast = useToast();
-
-  const [newUser, setNewUser] = useState({
-    username: "",
-    fullName: "",
-    email: "",
-    password: "",
-    roleId: 0,
-  });
-
-  async function load() {
-    const [uRes, rRes] = await Promise.all([
-      fetch("/api/v1/admin/users"),
-      fetch("/api/v1/admin/roles"),
-    ]);
-    if (uRes.ok && rRes.ok) {
-      const uData = await uRes.json();
-      const rData = await rRes.json();
-      setUsers(uData.users);
-      setRoles(rData.roles);
-      if (rData.roles.length > 0 && !selectedRoleId) {
-        selectRole(rData.roles[0]);
-      }
-    }
-  }
 
   function selectRole(role: RoleRow) {
     setSelectedRoleId(role.id);
@@ -120,6 +126,23 @@ export default function UsersRbacPage() {
     setMatrix(built);
   }
 
+  async function load() {
+    const [uRes, rRes] = await Promise.all([
+      fetch("/api/v1/admin/users"),
+      fetch("/api/v1/admin/roles"),
+    ]);
+    if (uRes.ok && rRes.ok) {
+      const uData = await uRes.json();
+      const rData = await rRes.json();
+      setUsers(uData.users);
+      setRoles(rData.roles);
+      if (rData.roles.length > 0 && !selectedRoleId) {
+        selectRole(rData.roles[0]);
+      }
+    }
+    setLoading(false);
+  }
+
   useEffect(() => {
     Promise.all([
       fetch("/api/v1/admin/users").then((r) => (r.ok ? r.json() : null)),
@@ -130,31 +153,9 @@ export default function UsersRbacPage() {
         setRoles(rData.roles);
         if (rData.roles.length > 0) selectRole(rData.roles[0]);
       }
+      setLoading(false);
     });
   }, []);
-
-  async function handleCreateUser(e: React.FormEvent) {
-    e.preventDefault();
-    const res = await fetch("/api/v1/admin/users", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        username: newUser.username,
-        fullName: newUser.fullName,
-        email: newUser.email,
-        password: newUser.password,
-        roleIds: newUser.roleId ? [newUser.roleId] : [],
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      toast.error(data.error ?? "Failed to create user");
-      return;
-    }
-    toast.success(`Created user ${data.user.username}`);
-    setNewUser({ username: "", fullName: "", email: "", password: "", roleId: 0 });
-    await load();
-  }
 
   async function toggleUserActive(u: UserRow) {
     const res = await fetch("/api/v1/admin/users", {
@@ -186,202 +187,224 @@ export default function UsersRbacPage() {
     await load();
   }
 
+  function toggleColumn(field: keyof Omit<RolePerm, "moduleCode" | "resourceCode">) {
+    const allChecked = matrix.length > 0 && matrix.every((r) => r[field]);
+    setMatrix((prev) => prev.map((r) => ({ ...r, [field]: !allChecked })));
+  }
+
+  function toggleRow(idx: number) {
+    const row = matrix[idx];
+    if (!row) return;
+    const allChecked = PERM_FIELDS.every((f) => row[f.key]);
+    setMatrix((prev) =>
+      prev.map((m, i) =>
+        i === idx
+          ? {
+              ...m,
+              canView: !allChecked,
+              canCreate: !allChecked,
+              canEdit: !allChecked,
+              canDelete: !allChecked,
+              canApprove: !allChecked,
+              canPrintExport: !allChecked,
+            }
+          : m
+      )
+    );
+  }
+
+  const filteredUsers = users.filter((u) => {
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
+    return (
+      u.username.toLowerCase().includes(q) ||
+      u.fullName.toLowerCase().includes(q)
+    );
+  });
+
+  const selectedRole = roles.find((r) => r.id === selectedRoleId);
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">Users &amp; Role-Based Access Control</h1>
-        <p className="text-sm text-slate-500">
-          Manage login accounts and screen/action permissions (`view`, `create`, `edit`, `delete`, `approve`, `print`).
-        </p>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Users & Role-Based Access Control"
+        actions={<NewEntryLink href="/admin/users/new" label="Add User" />}
+      />
 
-      {/* Create User */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-        <div className="flex items-center gap-2">
-          <UserPlus className="h-4 w-4 text-slate-700" />
-          <h2 className="text-base font-semibold text-slate-900">Add User</h2>
-        </div>
-        <form onSubmit={handleCreateUser} className="grid grid-cols-1 sm:grid-cols-5 gap-3">
-          <input
-            required
-            placeholder="Username"
-            value={newUser.username}
-            onChange={(e) => setNewUser({ ...newUser, username: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <input
-            required
-            placeholder="Full Name"
-            value={newUser.fullName}
-            onChange={(e) => setNewUser({ ...newUser, fullName: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="password"
-            required
-            placeholder="Password (min 6)"
-            value={newUser.password}
-            onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <SmartSelect
-            value={newUser.roleId}
-            emptyOptionLabel="None"
-            placeholder="Select Role..."
-            options={roles.map((r) => ({ value: r.id, label: r.name }))}
-            onChange={(val) => setNewUser({ ...newUser, roleId: Number(val) || 0 })}
-          />
-          <button
-            type="submit"
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 cursor-pointer"
-          >
-            <Plus className="h-4 w-4" /> Create
-          </button>
-        </form>
-      </section>
+      <UnderlineTabs
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "USERS", label: "User Accounts", count: users.length },
+          { value: "ROLES", label: "Role Permissions Matrix", count: roles.length },
+        ]}
+      />
 
-      {/* Users List */}
-      <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-        <div className="border-b border-slate-200 px-5 py-3">
-          <h2 className="text-base font-semibold text-slate-900">User Accounts ({users.length})</h2>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
-                <th className="py-2.5 px-4">Username</th>
-                <th className="py-2.5 px-4">Full Name</th>
-                <th className="py-2.5 px-4">Roles</th>
-                <th className="py-2.5 px-4">Status</th>
-                <th className="py-2.5 px-4">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {users.map((u) => (
-                <tr key={u.id}>
-                  <td className="py-2.5 px-4 font-semibold text-slate-900">{u.username}</td>
-                  <td className="py-2.5 px-4 text-slate-700">{u.fullName}</td>
-                  <td className="py-2.5 px-4">
-                    <div className="flex flex-wrap gap-1">
-                      {u.isSuperAdmin && (
-                        <span className="rounded-full bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-purple-700">
-                          SUPER ADMIN
-                        </span>
-                      )}
-                      {u.roles.map((r) => (
-                        <span
-                          key={r.roleId}
-                          className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+      {tab === "USERS" ? (
+        <>
+          <RecordsToolbar
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search username or full name..."
+            count={filteredUsers.length}
+            countLabel={filteredUsers.length === 1 ? "user" : "users"}
+          />
+
+          <TableContainer>
+            {loading ? (
+              <TableSkeleton rows={3} cols={5} />
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>Username</TableHead>
+                    <TableHead>Full Name</TableHead>
+                    <TableHead>Roles</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredUsers.map((u) => (
+                    <TableRow key={u.id}>
+                      <TableCell className="font-mono text-xs font-semibold">
+                        {u.username}
+                      </TableCell>
+                      <TableCell>{u.fullName}</TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1">
+                          {u.isSuperAdmin && <Badge variant="info">Super Admin</Badge>}
+                          {u.roles.map((r) => (
+                            <Badge key={r.roleId} variant="secondary">
+                              {r.roleCode}
+                            </Badge>
+                          ))}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge
+                          status={u.isActive ? "ACTIVE" : "DISABLED"}
+                          label={u.isActive ? "Active" : "Disabled"}
+                        />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          variant="outline"
+                          size="xs"
+                          onClick={() => toggleUserActive(u)}
                         >
-                          {r.roleCode}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="py-2.5 px-4">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                        u.isActive
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-red-50 text-red-700"
-                      }`}
-                    >
-                      {u.isActive ? "Active" : "Disabled"}
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-4">
-                    <button
-                      onClick={() => toggleUserActive(u)}
-                      className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-50 cursor-pointer"
-                    >
-                      {u.isActive ? "Disable" : "Enable"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* Role Permissions Matrix */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Shield className="h-4 w-4 text-slate-700" />
-            <h2 className="text-base font-semibold text-slate-900">Role Permissions Matrix</h2>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="w-56">
+                          {u.isActive ? "Disable" : "Enable"}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </TableContainer>
+        </>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="w-64">
               <SmartSelect
-                compact
                 allowEmpty={false}
+                aria-label="Select role to configure"
                 value={selectedRoleId ?? ""}
-                options={roles.map((r) => ({ value: r.id, label: `${r.name} (${r.code})` }))}
+                options={roles.map((r) => ({
+                  value: r.id,
+                  label: `${r.name} (${r.code})`,
+                }))}
                 onChange={(val) => {
                   const role = roles.find((r) => r.id === Number(val));
                   if (role) selectRole(role);
                 }}
               />
             </div>
-            <button
-              onClick={saveRoleMatrix}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
-            >
-              <Save className="h-3.5 w-3.5" /> Save Permissions
-            </button>
+            <Button size="sm" onClick={saveRoleMatrix}>
+              <Save data-icon="inline-start" /> Save Permissions
+            </Button>
           </div>
-        </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
-                <th className="py-2 pr-4">Screen / Resource</th>
-                <th className="py-2 px-3 text-center">View</th>
-                <th className="py-2 px-3 text-center">Create</th>
-                <th className="py-2 px-3 text-center">Edit</th>
-                <th className="py-2 px-3 text-center">Delete</th>
-                <th className="py-2 px-3 text-center">Approve</th>
-                <th className="py-2 px-3 text-center">Print/Export</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {matrix.map((row, idx) => {
-                const meta = RESOURCES[idx];
-                const fields: (keyof RolePerm)[] = [
-                  "canView",
-                  "canCreate",
-                  "canEdit",
-                  "canDelete",
-                  "canApprove",
-                  "canPrintExport",
-                ];
-                return (
-                  <tr key={`${row.moduleCode}-${row.resourceCode}`}>
-                    <td className="py-2 pr-4 font-medium text-slate-800">{meta?.label}</td>
-                    {fields.map((field) => (
-                      <td key={field} className="py-2 px-3 text-center">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(row[field])}
-                          onChange={(e) => {
-                            const checked = e.target.checked;
-                            setMatrix((prev) =>
-                              prev.map((m, i) => (i === idx ? { ...m, [field]: checked } : m))
-                            );
-                          }}
-                          className="h-4 w-4 rounded"
-                        />
-                      </td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          {selectedRole?.code === "ADMIN" && (
+            <Alert variant="info">
+              <Info />
+              <AlertDescription>
+                Super Admin accounts automatically have full access across all modules even when explicit matrix rows are unchecked.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <TableContainer className="max-h-[65vh] overflow-auto">
+            <Table>
+              <TableHeader className="sticky top-0 z-10 bg-muted">
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="min-w-[240px]">Screen / Resource</TableHead>
+                  {PERM_FIELDS.map((f) => {
+                    const allChecked = matrix.length > 0 && matrix.every((r) => r[f.key]);
+                    return (
+                      <TableHead key={f.key} className="text-center">
+                        <button
+                          type="button"
+                          onClick={() => toggleColumn(f.key)}
+                          className="inline-flex flex-col items-center gap-0.5 hover:text-foreground cursor-pointer"
+                          title={`Toggle all ${f.label} permissions`}
+                        >
+                          <span>{f.label}</span>
+                          <span className="text-[10px] font-normal text-link">
+                            {allChecked ? "Clear" : "All"}
+                          </span>
+                        </button>
+                      </TableHead>
+                    );
+                  })}
+                  <TableHead className="text-center w-20">Row</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {matrix.map((row, idx) => {
+                  const meta = RESOURCES[idx];
+                  const allRowChecked = PERM_FIELDS.every((f) => row[f.key]);
+                  return (
+                    <TableRow key={`${row.moduleCode}-${row.resourceCode}`}>
+                      <TableCell className="font-medium text-foreground">
+                        {meta?.label}
+                      </TableCell>
+                      {PERM_FIELDS.map((f) => (
+                        <TableCell key={f.key} className="text-center">
+                          <div className="inline-flex items-center justify-center">
+                            <Checkbox
+                              aria-label={`${meta?.label} — ${f.label}`}
+                              checked={Boolean(row[f.key])}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setMatrix((prev) =>
+                                  prev.map((m, i) =>
+                                    i === idx ? { ...m, [f.key]: checked } : m
+                                  )
+                                );
+                              }}
+                            />
+                          </div>
+                        </TableCell>
+                      ))}
+                      <TableCell className="text-center">
+                        <button
+                          type="button"
+                          onClick={() => toggleRow(idx)}
+                          className="text-[11px] font-medium text-link hover:underline cursor-pointer"
+                        >
+                          {allRowChecked ? "None" : "All"}
+                        </button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </TableContainer>
         </div>
-      </section>
+      )}
     </div>
   );
 }

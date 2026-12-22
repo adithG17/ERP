@@ -2,11 +2,26 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Download, Plus, Printer, Save, X } from "lucide-react";
+import { CheckCircle2, Download, Printer, Wallet } from "lucide-react";
 import * as XLSX from "xlsx";
-import { formatDate, formatNumber } from "@/lib/utils";
-import { SmartSelect } from "@/components/ui/SmartSelect";
+import { formatDate, formatErpLabel, formatNumber } from "@/lib/utils";
 import { useToast } from "@/components/ui/ToastProvider";
+import { PageHeader } from "@/components/ui/page-header";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { Empty } from "@/components/ui/empty";
+import { RecordsToolbar } from "@/components/erp/RecordsToolbar";
+import { NewEntryLink } from "@/components/erp/NewEntryLink";
 
 interface PayrollLineRow {
   id: number;
@@ -41,20 +56,10 @@ interface PayrollRunRow {
 
 export default function PayrollPage() {
   const [runs, setRuns] = useState<PayrollRunRow[]>([]);
-  const [creating, setCreating] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
   const toast = useToast();
-
-  const [form, setForm] = useState(() => {
-    const end = new Date();
-    const start = new Date(end.getTime() - 6 * 86400000);
-    return {
-      runType: "WEEKLY_WAGES",
-      department: "ALL",
-      periodStart: start.toISOString().slice(0, 10),
-      periodEnd: end.toISOString().slice(0, 10),
-      monthLabel: "",
-    };
-  });
 
   async function reload() {
     const res = await fetch("/api/v1/hr/payroll");
@@ -65,29 +70,10 @@ export default function PayrollPage() {
     fetch("/api/v1/hr/payroll")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data) setRuns(data.runs);
+        if (data) setRuns(data.runs ?? []);
+        setLoading(false);
       });
   }, []);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const res = await fetch("/api/v1/hr/payroll", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...form,
-        monthLabel: form.monthLabel || null,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      toast.error(data.error ?? "Failed to generate payroll");
-      return;
-    }
-    toast.success(`Payroll Run ${data.run.runNo} generated`);
-    setCreating(false);
-    await reload();
-  }
 
   async function updateStatus(run: PayrollRunRow, status: "APPROVED" | "PAID") {
     const res = await fetch("/api/v1/hr/payroll", {
@@ -100,174 +86,142 @@ export default function PayrollPage() {
       toast.error(data.error ?? "Failed to update payroll run");
       return;
     }
-    toast.success(`${run.runNo} marked ${status}`);
+    toast.success(`${run.runNo} marked ${formatErpLabel(status)}`);
     await reload();
   }
 
   function exportRunExcel(run: PayrollRunRow) {
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(run.lines), run.runNo.replace(/\//g, "_"));
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(run.lines),
+      run.runNo.replace(/\//g, "_")
+    );
     XLSX.writeFile(wb, `${run.runNo.replace(/\//g, "_")}.xlsx`);
   }
 
+  const filtered = runs
+    .filter((r) => {
+      if (!search.trim()) return true;
+      const s = search.toLowerCase();
+      return (
+        r.runNo.toLowerCase().includes(s) ||
+        r.runType.toLowerCase().includes(s) ||
+        r.department.toLowerCase().includes(s)
+      );
+    })
+    .sort((a, b) => {
+      const cmp = a.periodEnd.localeCompare(b.periodEnd) || a.id - b.id;
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Weekly Wages, Staff Payroll & Bonus</h1>
-          <p className="text-sm text-slate-500">
-            Generate weekly worker muster rolls (Form 12 & 25), monthly staff salary, PF/ESI deductions, and payslips
-          </p>
-        </div>
-        <button
-          onClick={() => setCreating(true)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium"
-        >
-          <Plus className="w-4 h-4" /> Generate Payroll Run
-        </button>
-      </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Weekly Wages, Staff Payroll & Bonus"
+        actions={<NewEntryLink href="/hr/payroll/new" label="Generate Payroll" />}
+      />
 
-      {creating && (
-        <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold">Generate Payroll / Wage Sheet</h2>
-            <button type="button" onClick={() => setCreating(false)} className="text-slate-400">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Run Type</label>
-              <SmartSelect
-                value={form.runType}
-                allowEmpty={false}
-                options={[
-                  { value: "WEEKLY_WAGES", label: "WEEKLY_WAGES (Workers)" },
-                  { value: "MONTHLY_SALARY", label: "MONTHLY_SALARY (Staff)" },
-                  { value: "BONUS", label: "BONUS (All)" },
-                ]}
-                onChange={(val) => setForm({ ...form, runType: String(val) })}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Department</label>
-              <SmartSelect
-                value={form.department}
-                allowEmpty={false}
-                options={["ALL", "CUTTING", "STITCHING", "CHECKING", "PACKING", "ADMIN", "ACCOUNTS"].map(
-                  (d) => ({ value: d, label: d })
-                )}
-                onChange={(val) => setForm({ ...form, department: String(val) })}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Period Start</label>
-              <input
-                type="date"
-                value={form.periodStart}
-                onChange={(e) => setForm({ ...form, periodStart: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Period End</label>
-              <input
-                type="date"
-                value={form.periodEnd}
-                onChange={(e) => setForm({ ...form, periodEnd: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Month Label</label>
-              <input
-                value={form.monthLabel}
-                onChange={(e) => setForm({ ...form, monthLabel: e.target.value })}
-                placeholder="e.g. DEC 2026"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              />
-            </div>
-          </div>
-          <button type="submit" className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium">
-            <Save className="w-4 h-4" /> Compute & Generate
-          </button>
-        </form>
-      )}
+      <RecordsToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search run no, type, department..."
+        count={filtered.length}
+        sortDir={sortDir}
+        onToggleSort={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+      />
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-slate-600">
-            <tr>
-              <th className="px-4 py-2.5 text-left">Run No</th>
-              <th className="px-4 py-2.5 text-left">Type</th>
-              <th className="px-4 py-2.5 text-left">Dept</th>
-              <th className="px-4 py-2.5 text-left">Period</th>
-              <th className="px-4 py-2.5 text-right">Employees</th>
-              <th className="px-4 py-2.5 text-right">Gross (₹)</th>
-              <th className="px-4 py-2.5 text-right">PF+ESI (₹)</th>
-              <th className="px-4 py-2.5 text-right">Net Payable (₹)</th>
-              <th className="px-4 py-2.5 text-left">Status</th>
-              <th className="px-4 py-2.5 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {runs.map((r) => (
-              <tr key={r.id} className="hover:bg-slate-50">
-                <td className="px-4 py-2.5 font-mono font-medium text-blue-700">{r.runNo}</td>
-                <td className="px-4 py-2.5 text-xs">{r.runType}</td>
-                <td className="px-4 py-2.5">{r.department}</td>
-                <td className="px-4 py-2.5 text-xs">
-                  {formatDate(r.periodStart)} – {formatDate(r.periodEnd)}
-                </td>
-                <td className="px-4 py-2.5 text-right">{r.lines.length}</td>
-                <td className="px-4 py-2.5 text-right">{formatNumber(r.totalGross, 2)}</td>
-                <td className="px-4 py-2.5 text-right">{formatNumber(r.totalDeductions, 2)}</td>
-                <td className="px-4 py-2.5 text-right font-semibold">{formatNumber(r.totalNet, 2)}</td>
-                <td className="px-4 py-2.5 font-medium">{r.status}</td>
-                <td className="px-4 py-2.5 text-right space-x-2 whitespace-nowrap">
-                  {r.status === "DRAFT" && (
-                    <button
-                      onClick={() => updateStatus(r, "APPROVED")}
-                      className="inline-flex items-center gap-1 text-xs text-emerald-700 hover:underline"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Approve
-                    </button>
-                  )}
-                  {r.status === "APPROVED" && (
-                    <button
-                      onClick={() => updateStatus(r, "PAID")}
-                      className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline"
-                    >
-                      Mark Paid
-                    </button>
-                  )}
-                  <button
-                    onClick={() => exportRunExcel(r)}
-                    className="inline-flex items-center gap-1 text-xs text-slate-700 hover:text-emerald-700"
-                  >
-                    <Download className="w-3.5 h-3.5" /> Excel
-                  </button>
-                  <Link
-                    href={`/hr/payroll/${r.id}/print`}
-                    className="inline-flex items-center gap-1 text-xs text-slate-700 hover:text-blue-700"
-                  >
-                    <Printer className="w-3.5 h-3.5" /> A4 Sheet
-                  </Link>
-                </td>
-              </tr>
-            ))}
-            {runs.length === 0 && (
-              <tr>
-                <td colSpan={10} className="px-4 py-8 text-center text-slate-400">
-                  No payroll runs generated yet.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <TableContainer>
+        {loading ? (
+          <TableSkeleton rows={5} cols={10} />
+        ) : filtered.length === 0 ? (
+          <Empty
+            icon={<Wallet />}
+            title="No payroll runs generated yet"
+            description="Generate weekly worker wages, staff salaries, or bonus sheets."
+            action={<NewEntryLink href="/hr/payroll/new" label="Generate Payroll" />}
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Run No</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Dept</TableHead>
+                <TableHead>Period</TableHead>
+                <TableHead className="text-right">Employees</TableHead>
+                <TableHead className="text-right">Gross (₹)</TableHead>
+                <TableHead className="text-right">PF+ESI (₹)</TableHead>
+                <TableHead className="text-right">Net Payable (₹)</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell className="font-mono text-xs font-semibold">
+                    {r.runNo}
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {formatErpLabel(r.runType)}
+                  </TableCell>
+                  <TableCell className="text-xs">{r.department}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                    {formatDate(r.periodStart)} – {formatDate(r.periodEnd)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {r.lines.length}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatNumber(r.totalGross, 2)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatNumber(r.totalDeductions, 2)}
+                  </TableCell>
+                  <TableCell className="text-right font-semibold tabular-nums">
+                    {formatNumber(r.totalNet, 2)}
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge status={r.status} />
+                  </TableCell>
+                  <TableCell className="text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1.5">
+                      {r.status === "DRAFT" && (
+                        <Button
+                          variant="success"
+                          size="xs"
+                          onClick={() => updateStatus(r, "APPROVED")}
+                        >
+                          <CheckCircle2 data-icon="inline-start" /> Approve
+                        </Button>
+                      )}
+                      {r.status === "APPROVED" && (
+                        <Button size="xs" onClick={() => updateStatus(r, "PAID")}>
+                          Mark Paid
+                        </Button>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        onClick={() => exportRunExcel(r)}
+                      >
+                        <Download data-icon="inline-start" /> Excel
+                      </Button>
+                      <Link
+                        href={`/hr/payroll/${r.id}/print`}
+                        className={buttonVariants({ variant: "outline", size: "xs" })}
+                      >
+                        <Printer data-icon="inline-start" /> A4 Sheet
+                      </Link>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </TableContainer>
     </div>
   );
 }

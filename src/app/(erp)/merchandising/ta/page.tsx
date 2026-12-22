@@ -2,15 +2,31 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { formatDate } from "@/lib/utils";
+import { CalendarClock } from "lucide-react";
+import { formatDate, formatErpLabel } from "@/lib/utils";
+import { formatOrderDisplay, orderSearchText } from "@/lib/orderOptions";
 import { SmartSelect } from "@/components/ui/SmartSelect";
 import { useToast } from "@/components/ui/ToastProvider";
+import { PageHeader } from "@/components/ui/page-header";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { Empty } from "@/components/ui/empty";
+import { RecordsToolbar } from "@/components/erp/RecordsToolbar";
 
 interface TaRow {
   id: number;
   orderId: number;
   orderNo: string;
   styleNo: string;
+  buyerCode: string | null;
   buyerName: string | null;
   category: string;
   description: string;
@@ -22,6 +38,9 @@ interface TaRow {
 
 export default function TimeAndActionPage() {
   const [tasks, setTasks] = useState<TaRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const toast = useToast();
 
   async function load() {
@@ -36,7 +55,8 @@ export default function TimeAndActionPage() {
     fetch("/api/v1/merchandising/ta")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data) setTasks(data.tasks);
+        if (data) setTasks(data.tasks ?? []);
+        setLoading(false);
       });
   }, []);
 
@@ -47,72 +67,104 @@ export default function TimeAndActionPage() {
       body: JSON.stringify({ id: task.id, status: nextStatus }),
     });
     if (res.ok) {
-      toast.success(`Updated T&A milestone to ${nextStatus}`);
+      toast.success(`Updated T&A milestone to ${formatErpLabel(nextStatus)}`);
       await load();
     } else {
       toast.error("Failed to update milestone status");
     }
   }
 
-  return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">Time &amp; Action (T&amp;A) Tracker</h1>
-        <p className="text-sm text-slate-500">
-          Cross-order Yarn-to-Fabric, Accessories, and Production milestone tracker.
-        </p>
-      </div>
+  const filtered = tasks
+    .filter((t) => {
+      if (!search.trim()) return true;
+      const s = search.toLowerCase();
+      return (
+        orderSearchText(t).includes(s) ||
+        t.category.toLowerCase().includes(s) ||
+        t.description.toLowerCase().includes(s)
+      );
+    })
+    .sort((a, b) => {
+      const cmp = (a.plannedEnd ?? "").localeCompare(b.plannedEnd ?? "") || a.id - b.id;
+      return sortDir === "asc" ? cmp : -cmp;
+    });
 
-      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-        {tasks.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">
-            No T&amp;A milestones scheduled yet. Add milestones inside any Buyer Order.
-          </div>
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader title="Time & Action" />
+
+      <RecordsToolbar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search order, style, category, milestone..."
+        count={filtered.length}
+        sortDir={sortDir}
+        sortLabel={sortDir === "asc" ? "Earliest due" : "Latest due"}
+        onToggleSort={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+      />
+
+      <TableContainer>
+        {loading ? (
+          <TableSkeleton rows={5} cols={5} />
+        ) : filtered.length === 0 ? (
+          <Empty
+            icon={<CalendarClock />}
+            title="No T&A milestones found"
+            description="Add milestones inside any Buyer Order under the Time & Action tab."
+          />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
-                  <th className="py-2.5 px-4">Order</th>
-                  <th className="py-2.5 px-4">Category</th>
-                  <th className="py-2.5 px-4">Milestone</th>
-                  <th className="py-2.5 px-4">Planned Window</th>
-                  <th className="py-2.5 px-4">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {tasks.map((t) => (
-                  <tr key={t.id} className="hover:bg-slate-50">
-                    <td className="py-2.5 px-4">
-                      <Link href={`/merchandising/orders/${t.orderId}?tab=ta`} className="font-semibold text-blue-700 hover:underline">
-                        {t.orderNo}
-                      </Link>
-                      <div className="text-xs text-slate-500">{t.styleNo}</div>
-                    </td>
-                    <td className="py-2.5 px-4 text-xs font-medium text-slate-600">{t.category}</td>
-                    <td className="py-2.5 px-4 text-slate-900">{t.description}</td>
-                    <td className="py-2.5 px-4 text-xs text-slate-600">
-                      {formatDate(t.plannedStart)} → {formatDate(t.plannedEnd)}
-                    </td>
-                    <td className="py-2.5 px-4 w-36">
-                      <SmartSelect
-                        compact
-                        allowEmpty={false}
-                        value={t.status}
-                        options={["PENDING", "IN_PROGRESS", "COMPLETED", "DELAYED"].map((st) => ({
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Order</TableHead>
+                <TableHead>Category</TableHead>
+                <TableHead>Milestone</TableHead>
+                <TableHead>Planned Window</TableHead>
+                <TableHead className="w-40">Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.map((t) => (
+                <TableRow key={t.id}>
+                  <TableCell>
+                    <Link
+                      href={`/merchandising/orders/${t.orderId}?tab=ta`}
+                      className="text-xs font-semibold text-link hover:underline"
+                    >
+                      {formatOrderDisplay(t)}
+                    </Link>
+                    <div className="font-mono text-[11px] text-muted-foreground">{t.orderNo}</div>
+                  </TableCell>
+                  <TableCell className="text-xs font-medium text-muted-foreground">
+                    {formatErpLabel(t.category)}
+                  </TableCell>
+                  <TableCell className="font-medium text-foreground">
+                    {t.description}
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                    {formatDate(t.plannedStart)} → {formatDate(t.plannedEnd)}
+                  </TableCell>
+                  <TableCell>
+                    <SmartSelect
+                      compact
+                      allowEmpty={false}
+                      aria-label={`Status for ${t.description}`}
+                      value={t.status}
+                      options={["PENDING", "IN_PROGRESS", "COMPLETED", "DELAYED"].map(
+                        (st) => ({
                           value: st,
-                          label: st,
-                        }))}
-                        onChange={(val) => updateStatus(t, String(val))}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                          label: formatErpLabel(st),
+                        })
+                      )}
+                      onChange={(val) => updateStatus(t, String(val))}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
-      </div>
+      </TableContainer>
     </div>
   );
 }

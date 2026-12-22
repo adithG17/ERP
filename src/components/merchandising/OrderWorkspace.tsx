@@ -1644,45 +1644,11 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
               </div>
             </div>
             <div className="rounded-lg border border-border bg-card p-3.5 flex flex-col justify-between">
-              <div className="text-xs text-muted-foreground">Workflow ({budgetStatus})</div>
+              <div className="text-xs text-muted-foreground">Costing &amp; Budget</div>
               <div className="flex flex-wrap gap-1.5 mt-1">
-                {budgetStatus !== "APPROVED" && (
-                  <>
-                    <Button size="xs" variant="outline" onClick={saveBudget}>
-                      Save
-                    </Button>
-                    <Button size="xs" onClick={() => budgetWorkflow("SUBMIT")}>
-                      Submit
-                    </Button>
-                  </>
-                )}
-                {budgetStatus === "SUBMITTED" && (
-                  <>
-                    <Button
-                      size="xs"
-                      variant="success"
-                      onClick={() => budgetWorkflow("APPROVE")}
-                    >
-                      <Check data-icon="inline-start" /> Approve
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="destructive"
-                      onClick={() => budgetWorkflow("REJECT")}
-                    >
-                      <X data-icon="inline-start" /> Reject
-                    </Button>
-                  </>
-                )}
-                {budgetStatus === "APPROVED" && (
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    onClick={() => budgetWorkflow("REOPEN")}
-                  >
-                    Reopen
-                  </Button>
-                )}
+                <Button size="xs" onClick={saveBudget}>
+                  <Save data-icon="inline-start" /> Save Budget
+                </Button>
               </div>
             </div>
           </div>

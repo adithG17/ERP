@@ -119,26 +119,6 @@ export default function BudgetsQueuePage() {
                   </div>
                 </div>
 
-                {b.status === "SUBMITTED" && (
-                  <div className="flex gap-2">
-                    <Button
-                      variant="success"
-                      size="sm"
-                      className="flex-1"
-                      onClick={() => act(b.orderId, "APPROVE")}
-                    >
-                      <Check data-icon="inline-start" /> Approve
-                    </Button>
-                    <Button
-                      variant="destructive-outline"
-                      size="sm"
-                      className="flex-1"
-                      onClick={() => act(b.orderId, "REJECT")}
-                    >
-                      <X data-icon="inline-start" /> Reject
-                    </Button>
-                  </div>
-                )}
               </CardContent>
             </Card>
           ))}

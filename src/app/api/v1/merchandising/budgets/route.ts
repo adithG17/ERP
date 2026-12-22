@@ -139,7 +139,7 @@ export async function PUT(req: Request) {
           .values({
             orderId: order.id,
             unitId: user.unitId,
-            status: "DRAFT",
+            status: "APPROVED",
             totalSalesValue: salesVal.toFixed(2),
             totalBudgetCost: totalCost.toFixed(2),
             estimatedProfit: profit.toFixed(2),
@@ -148,13 +148,11 @@ export async function PUT(req: Request) {
           })
           .returning();
       } else {
-        if (existing.status === "APPROVED") {
-          throw new Error("Approved budget cannot be edited directly.");
-        }
         const expectedVersion = body.version ?? existing.version;
         const rows = await tx
           .update(orderBudgets)
           .set({
+            status: "APPROVED",
             totalSalesValue: salesVal.toFixed(2),
             totalBudgetCost: totalCost.toFixed(2),
             estimatedProfit: profit.toFixed(2),

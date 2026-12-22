@@ -152,7 +152,7 @@ export const orders = pgTable("orders", {
     .default("0")
     .notNull(),
   overheadsPct: numeric("overheads_pct", { precision: 6, scale: 2 }).default("0").notNull(),
-  status: text("status").default("DRAFT").notNull(), // DRAFT | CONFIRMED | IN_PRODUCTION | CLOSED | CANCELLED
+  status: text("status").default("DRAFT").notNull(), // DRAFT | CONFIRMED | IN_PRODUCTION | CLOSED | CANCELLED | ARCHIVED
   budgetStatus: text("budget_status").default("NOT_STARTED").notNull(), // NOT_STARTED | DRAFT | SUBMITTED | APPROVED
   remarks: text("remarks"),
   version: integer("version").default(1).notNull(),

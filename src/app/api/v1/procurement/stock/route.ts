@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { and, desc, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
 import { handleApiError } from "@/core/http/apiResponse";
@@ -16,6 +17,8 @@ import {
 } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
 
+const orderBuyerAlias = alias(parties, "stk_order_buyer");
+
 export async function GET(req: Request) {
   try {
     await requirePermission("05-procurement-stores", "stock", "view");
@@ -29,6 +32,9 @@ export async function GET(req: Request) {
       .select({
         stockDomain: stockLedger.stockDomain,
         orderNo: orders.orderNo,
+        styleNo: orders.styleNo,
+        buyerCode: orderBuyerAlias.code,
+        buyerName: orderBuyerAlias.name,
         locationName: locations.name,
         yarnCountName: yarnCounts.name,
         fabricName: fabrics.name,
@@ -43,6 +49,7 @@ export async function GET(req: Request) {
       })
       .from(stockLedger)
       .leftJoin(orders, eq(stockLedger.orderId, orders.id))
+      .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
       .leftJoin(locations, eq(stockLedger.locationId, locations.id))
       .leftJoin(yarnCounts, eq(stockLedger.yarnCountId, yarnCounts.id))
       .leftJoin(fabrics, eq(stockLedger.fabricId, fabrics.id))
@@ -54,6 +61,9 @@ export async function GET(req: Request) {
       .groupBy(
         stockLedger.stockDomain,
         orders.orderNo,
+        orders.styleNo,
+        orderBuyerAlias.code,
+        orderBuyerAlias.name,
         locations.name,
         yarnCounts.name,
         fabrics.name,
@@ -76,6 +86,9 @@ export async function GET(req: Request) {
         refDocNo: stockLedger.refDocNo,
         partyName: parties.name,
         orderNo: orders.orderNo,
+        styleNo: orders.styleNo,
+        buyerCode: orderBuyerAlias.code,
+        buyerName: orderBuyerAlias.name,
         yarnCountName: yarnCounts.name,
         fabricName: fabrics.name,
         accessoryName: accessories.name,
@@ -90,6 +103,7 @@ export async function GET(req: Request) {
       .from(stockLedger)
       .leftJoin(parties, eq(stockLedger.partyId, parties.id))
       .leftJoin(orders, eq(stockLedger.orderId, orders.id))
+      .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
       .leftJoin(yarnCounts, eq(stockLedger.yarnCountId, yarnCounts.id))
       .leftJoin(fabrics, eq(stockLedger.fabricId, fabrics.id))
       .leftJoin(accessories, eq(stockLedger.accessoryId, accessories.id))

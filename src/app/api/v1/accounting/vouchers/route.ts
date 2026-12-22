@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { desc, eq, ne, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
@@ -17,6 +18,8 @@ import { bills } from "@/modules/08-billing/schema";
 import { parties } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
 
+const orderBuyerAlias = alias(parties, "vch_order_buyer");
+
 export async function GET() {
   try {
     await requirePermission("09-accounting", "vouchers", "view");
@@ -31,6 +34,9 @@ export async function GET() {
             bankName: bankAccounts.name,
             partyName: parties.name,
             orderNo: orders.orderNo,
+            styleNo: orders.styleNo,
+            buyerCode: orderBuyerAlias.code,
+            buyerName: orderBuyerAlias.name,
             chequeOrUtrNo: vouchers.chequeOrUtrNo,
             amount: vouchers.amount,
             tdsAmount: vouchers.tdsAmount,
@@ -41,6 +47,7 @@ export async function GET() {
           .leftJoin(bankAccounts, eq(vouchers.bankAccountId, bankAccounts.id))
           .leftJoin(parties, eq(vouchers.partyId, parties.id))
           .leftJoin(orders, eq(vouchers.orderId, orders.id))
+          .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
           .orderBy(desc(vouchers.createdAt)),
         db.select().from(voucherBillAdjustments),
         db
@@ -51,6 +58,9 @@ export async function GET() {
             partyId: partyLedger.partyId,
             partyName: parties.name,
             orderNo: orders.orderNo,
+            styleNo: orders.styleNo,
+            buyerCode: orderBuyerAlias.code,
+            buyerName: orderBuyerAlias.name,
             debitAmount: partyLedger.debitAmount,
             creditAmount: partyLedger.creditAmount,
             refDocNo: partyLedger.refDocNo,
@@ -59,6 +69,7 @@ export async function GET() {
           .from(partyLedger)
           .leftJoin(parties, eq(partyLedger.partyId, parties.id))
           .leftJoin(orders, eq(partyLedger.orderId, orders.id))
+          .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
           .orderBy(desc(partyLedger.id))
           .limit(200),
         db

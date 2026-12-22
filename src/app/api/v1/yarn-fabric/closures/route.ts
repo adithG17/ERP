@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { desc, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
@@ -14,6 +15,8 @@ import {
 import { parties, processes } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
 
+const orderBuyerAlias = alias(parties, "cls_order_buyer");
+
 export async function GET() {
   try {
     await requirePermission("04-yarn-fabric", "closures", "view");
@@ -25,6 +28,9 @@ export async function GET() {
         partyName: parties.name,
         processName: processes.name,
         orderNo: orders.orderNo,
+        styleNo: orders.styleNo,
+        buyerCode: orderBuyerAlias.code,
+        buyerName: orderBuyerAlias.name,
         sentKgs: jobWorkClosures.sentKgs,
         receivedKgs: jobWorkClosures.receivedKgs,
         returnedKgs: jobWorkClosures.returnedKgs,
@@ -36,6 +42,7 @@ export async function GET() {
       .leftJoin(parties, eq(jobWorkClosures.partyId, parties.id))
       .leftJoin(processes, eq(jobWorkClosures.processId, processes.id))
       .leftJoin(orders, eq(jobWorkClosures.orderId, orders.id))
+      .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
       .orderBy(desc(jobWorkClosures.createdAt));
 
     return NextResponse.json({ closures: rows });

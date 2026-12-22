@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
@@ -14,6 +15,8 @@ import {
 } from "@/modules/05-procurement-stores/schema";
 import { currencies, parties, taxTypes } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
+
+const orderBuyerAlias = alias(parties, "po_order_buyer");
 
 export async function GET(req: Request) {
   try {
@@ -31,6 +34,9 @@ export async function GET(req: Request) {
         supplierName: parties.name,
         orderId: purchaseOrders.orderId,
         orderNo: orders.orderNo,
+        styleNo: orders.styleNo,
+        buyerCode: orderBuyerAlias.code,
+        buyerName: orderBuyerAlias.name,
         deliveryDate: purchaseOrders.deliveryDate,
         currencyCode: currencies.code,
         currencySymbol: currencies.symbol,
@@ -43,6 +49,7 @@ export async function GET(req: Request) {
       .from(purchaseOrders)
       .leftJoin(parties, eq(purchaseOrders.supplierId, parties.id))
       .leftJoin(orders, eq(purchaseOrders.orderId, orders.id))
+      .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
       .leftJoin(currencies, eq(purchaseOrders.currencyId, currencies.id))
       .where(domain ? eq(purchaseOrders.poDomain, domain) : undefined)
       .orderBy(desc(purchaseOrders.createdAt));

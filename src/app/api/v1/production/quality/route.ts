@@ -11,6 +11,7 @@ import {
   qualityInspections,
 } from "@/modules/06-production-cmt/schema";
 import {
+  parties,
   processes,
   productionLines,
   shifts,
@@ -28,6 +29,9 @@ export async function GET() {
           inspectionDate: qualityInspections.inspectionDate,
           inspectionType: qualityInspections.inspectionType,
           orderNo: orders.orderNo,
+          styleNo: orders.styleNo,
+          buyerCode: parties.code,
+          buyerName: parties.name,
           processName: processes.name,
           lineName: productionLines.name,
           checkedQty: qualityInspections.checkedQty,
@@ -39,6 +43,7 @@ export async function GET() {
         })
         .from(qualityInspections)
         .leftJoin(orders, eq(qualityInspections.orderId, orders.id))
+        .leftJoin(parties, eq(orders.buyerId, parties.id))
         .leftJoin(processes, eq(qualityInspections.processId, processes.id))
         .leftJoin(productionLines, eq(qualityInspections.productionLineId, productionLines.id))
         .orderBy(desc(qualityInspections.createdAt)),
@@ -50,6 +55,9 @@ export async function GET() {
           lineName: productionLines.name,
           shiftName: shifts.name,
           orderNo: orders.orderNo,
+          styleNo: orders.styleNo,
+          buyerCode: parties.code,
+          buyerName: parties.name,
           targetPcs: hourlyProductionLogs.targetPcs,
           actualPcs: hourlyProductionLogs.actualPcs,
           reworkPcs: hourlyProductionLogs.reworkPcs,
@@ -58,6 +66,7 @@ export async function GET() {
         .leftJoin(productionLines, eq(hourlyProductionLogs.productionLineId, productionLines.id))
         .leftJoin(shifts, eq(hourlyProductionLogs.shiftId, shifts.id))
         .leftJoin(orders, eq(hourlyProductionLogs.orderId, orders.id))
+        .leftJoin(parties, eq(orders.buyerId, parties.id))
         .orderBy(desc(hourlyProductionLogs.id))
         .limit(100),
     ]);

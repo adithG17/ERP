@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { desc, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
@@ -21,6 +22,8 @@ import {
 } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
 
+const orderBuyerAlias = alias(parties, "pcs_order_buyer");
+
 export async function GET() {
   try {
     await requirePermission("06-production-cmt", "pieces", "view");
@@ -35,6 +38,9 @@ export async function GET() {
           partyName: parties.name,
           lineName: productionLines.name,
           orderNo: orders.orderNo,
+          styleNo: orders.styleNo,
+          buyerCode: orderBuyerAlias.code,
+          buyerName: orderBuyerAlias.name,
           toProcessName: processes.name,
           bundles: pieceMovements.bundles,
           weightKgs: pieceMovements.weightKgs,
@@ -44,6 +50,7 @@ export async function GET() {
         .leftJoin(parties, eq(pieceMovements.partyId, parties.id))
         .leftJoin(productionLines, eq(pieceMovements.productionLineId, productionLines.id))
         .leftJoin(orders, eq(pieceMovements.orderId, orders.id))
+        .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
         .leftJoin(processes, eq(pieceMovements.toProcessId, processes.id))
         .orderBy(desc(pieceMovements.createdAt)),
       db.select().from(pieceMovementItems),
@@ -51,6 +58,8 @@ export async function GET() {
         .select({
           orderNo: orders.orderNo,
           styleNo: orders.styleNo,
+          buyerCode: orderBuyerAlias.code,
+          buyerName: orderBuyerAlias.name,
           processName: processes.name,
           colorComboName: colorCombos.name,
           sizeName: sizes.name,
@@ -60,12 +69,15 @@ export async function GET() {
         })
         .from(pieceLedger)
         .leftJoin(orders, eq(pieceLedger.orderId, orders.id))
+        .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
         .leftJoin(processes, eq(pieceLedger.processId, processes.id))
         .leftJoin(colorCombos, eq(pieceLedger.colorComboId, colorCombos.id))
         .leftJoin(sizes, eq(pieceLedger.sizeId, sizes.id))
         .groupBy(
           orders.orderNo,
           orders.styleNo,
+          orderBuyerAlias.code,
+          orderBuyerAlias.name,
           processes.name,
           colorCombos.name,
           sizes.name,

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
@@ -11,6 +12,8 @@ import { billItems, bills } from "@/modules/08-billing/schema";
 import { postPartyLedgerEntries } from "@/modules/09-accounting/partyLedgerService";
 import { parties, processes, taxTypes } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
+
+const orderBuyerAlias = alias(parties, "bill_order_buyer");
 
 export async function GET() {
   try {
@@ -26,6 +29,9 @@ export async function GET() {
           partyId: bills.partyId,
           partyName: parties.name,
           orderNo: orders.orderNo,
+          styleNo: orders.styleNo,
+          buyerCode: orderBuyerAlias.code,
+          buyerName: orderBuyerAlias.name,
           processName: processes.name,
           partyBillNo: bills.partyBillNo,
           grossAmount: bills.grossAmount,
@@ -42,6 +48,7 @@ export async function GET() {
         .from(bills)
         .leftJoin(parties, eq(bills.partyId, parties.id))
         .leftJoin(orders, eq(bills.orderId, orders.id))
+        .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
         .leftJoin(processes, eq(bills.processId, processes.id))
         .orderBy(desc(bills.createdAt)),
       db.select().from(billItems),

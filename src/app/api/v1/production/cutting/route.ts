@@ -15,7 +15,7 @@ import {
 } from "@/modules/06-production-cmt/schema";
 import { postPieceLedgerEntries } from "@/modules/06-production-cmt/pieceLedgerService";
 import { postStockLedgerEntries } from "@/modules/05-procurement-stores/stockLedgerService";
-import { garmentTypes, processes } from "@/modules/02-masters/schema";
+import { garmentTypes, parties, processes } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
 
 export async function GET() {
@@ -29,12 +29,16 @@ export async function GET() {
           planDate: cuttingPlans.planDate,
           orderId: cuttingPlans.orderId,
           orderNo: orders.orderNo,
+          styleNo: orders.styleNo,
+          buyerCode: parties.code,
+          buyerName: parties.name,
           garmentName: garmentTypes.name,
           status: cuttingPlans.status,
           remarks: cuttingPlans.remarks,
         })
         .from(cuttingPlans)
         .leftJoin(orders, eq(cuttingPlans.orderId, orders.id))
+        .leftJoin(parties, eq(orders.buyerId, parties.id))
         .leftJoin(garmentTypes, eq(cuttingPlans.garmentTypeId, garmentTypes.id))
         .orderBy(desc(cuttingPlans.createdAt)),
       db.select().from(cuttingPlanItems),
@@ -45,12 +49,16 @@ export async function GET() {
           cutDate: cuttingEntries.cutDate,
           orderId: cuttingEntries.orderId,
           orderNo: orders.orderNo,
+          styleNo: orders.styleNo,
+          buyerCode: parties.code,
+          buyerName: parties.name,
           garmentName: garmentTypes.name,
           isInside: cuttingEntries.isInside,
           remarks: cuttingEntries.remarks,
         })
         .from(cuttingEntries)
         .leftJoin(orders, eq(cuttingEntries.orderId, orders.id))
+        .leftJoin(parties, eq(orders.buyerId, parties.id))
         .leftJoin(garmentTypes, eq(cuttingEntries.garmentTypeId, garmentTypes.id))
         .orderBy(desc(cuttingEntries.createdAt)),
       db.select().from(cuttingEntryFabrics),

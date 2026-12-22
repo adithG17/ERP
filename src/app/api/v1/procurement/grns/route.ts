@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { desc, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
@@ -17,6 +18,8 @@ import { jobWorkDcs } from "@/modules/04-yarn-fabric/schema";
 import { parties } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
 
+const orderBuyerAlias = alias(parties, "grn_order_buyer");
+
 export async function GET() {
   try {
     await requirePermission("05-procurement-stores", "grns", "view");
@@ -30,6 +33,9 @@ export async function GET() {
         partyName: parties.name,
         poNo: purchaseOrders.poNo,
         orderNo: orders.orderNo,
+        styleNo: orders.styleNo,
+        buyerCode: orderBuyerAlias.code,
+        buyerName: orderBuyerAlias.name,
         partyDcNo: goodsReceipts.partyDcNo,
         vehicleNo: goodsReceipts.vehicleNo,
       })
@@ -37,6 +43,7 @@ export async function GET() {
       .leftJoin(parties, eq(goodsReceipts.partyId, parties.id))
       .leftJoin(purchaseOrders, eq(goodsReceipts.poId, purchaseOrders.id))
       .leftJoin(orders, eq(goodsReceipts.orderId, orders.id))
+      .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
       .orderBy(desc(goodsReceipts.createdAt));
 
     const items = await db.select().from(goodsReceiptItems);

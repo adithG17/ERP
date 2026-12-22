@@ -20,6 +20,7 @@ import { orders } from "@/modules/03-merchandising/schema";
 
 const buyerParties = alias(parties, "buyer_parties");
 const transporterParties = alias(parties, "transporter_parties");
+const orderBuyerParties = alias(parties, "ship_order_buyer_parties");
 
 export async function GET() {
   try {
@@ -32,6 +33,7 @@ export async function GET() {
           dispatchDate: shipments.dispatchDate,
           orderNo: orders.orderNo,
           styleNo: orders.styleNo,
+          buyerCode: orderBuyerParties.code,
           buyerName: buyerParties.name,
           transporterName: transporterParties.name,
           countryName: countries.name,
@@ -47,6 +49,7 @@ export async function GET() {
         })
         .from(shipments)
         .leftJoin(orders, eq(shipments.orderId, orders.id))
+        .leftJoin(orderBuyerParties, eq(orders.buyerId, orderBuyerParties.id))
         .leftJoin(buyerParties, eq(shipments.buyerId, buyerParties.id))
         .leftJoin(transporterParties, eq(shipments.transporterId, transporterParties.id))
         .leftJoin(countries, eq(shipments.countryId, countries.id))
@@ -59,12 +62,16 @@ export async function GET() {
           returnNo: shipmentReturns.returnNo,
           returnDate: shipmentReturns.returnDate,
           orderNo: orders.orderNo,
+          styleNo: orders.styleNo,
+          buyerCode: orderBuyerParties.code,
+          buyerName: orderBuyerParties.name,
           dispatchNo: shipments.dispatchNo,
           partyDcNo: shipmentReturns.partyDcNo,
           reason: shipmentReturns.reason,
         })
         .from(shipmentReturns)
         .leftJoin(orders, eq(shipmentReturns.orderId, orders.id))
+        .leftJoin(orderBuyerParties, eq(orders.buyerId, orderBuyerParties.id))
         .leftJoin(shipments, eq(shipmentReturns.shipmentId, shipments.id))
         .orderBy(desc(shipmentReturns.createdAt)),
       db.select().from(shipmentReturnItems),

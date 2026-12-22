@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, eq, ne, sql } from "drizzle-orm";
 import * as XLSX from "xlsx";
 import { db } from "@/core/db";
 import { requireAuth } from "@/core/auth";
@@ -33,6 +33,7 @@ export async function GET() {
           })
           .from(orders)
           .leftJoin(parties, eq(orders.buyerId, parties.id))
+          .where(ne(orders.status, "ARCHIVED"))
           .orderBy(desc(orders.createdAt)),
         db
           .select({

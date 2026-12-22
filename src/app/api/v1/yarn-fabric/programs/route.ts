@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { desc, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
@@ -13,6 +14,8 @@ import {
 import { parties, processes } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
 
+const orderBuyerAlias = alias(parties, "prg_order_buyer");
+
 export async function GET() {
   try {
     await requirePermission("04-yarn-fabric", "programs", "view");
@@ -23,6 +26,9 @@ export async function GET() {
         programDate: yarnFabricPrograms.programDate,
         orderId: yarnFabricPrograms.orderId,
         orderNo: orders.orderNo,
+        styleNo: orders.styleNo,
+        buyerCode: orderBuyerAlias.code,
+        buyerName: orderBuyerAlias.name,
         processId: yarnFabricPrograms.processId,
         processName: processes.name,
         partyId: yarnFabricPrograms.partyId,
@@ -34,6 +40,7 @@ export async function GET() {
       })
       .from(yarnFabricPrograms)
       .leftJoin(orders, eq(yarnFabricPrograms.orderId, orders.id))
+      .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
       .leftJoin(processes, eq(yarnFabricPrograms.processId, processes.id))
       .leftJoin(parties, eq(yarnFabricPrograms.partyId, parties.id))
       .orderBy(desc(yarnFabricPrograms.createdAt));

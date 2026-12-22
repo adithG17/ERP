@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
@@ -19,6 +20,8 @@ import {
 } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
 
+const orderBuyerAlias = alias(parties, "job_order_buyer");
+
 export async function GET() {
   try {
     await requirePermission("06-production-cmt", "job_orders", "view");
@@ -34,6 +37,8 @@ export async function GET() {
         lineName: productionLines.name,
         orderNo: orders.orderNo,
         styleNo: orders.styleNo,
+        buyerCode: orderBuyerAlias.code,
+        buyerName: orderBuyerAlias.name,
         garmentName: garmentTypes.name,
         processName: processes.name,
         ratePerPc: productionJobOrders.ratePerPc,
@@ -44,6 +49,7 @@ export async function GET() {
       .leftJoin(parties, eq(productionJobOrders.partyId, parties.id))
       .leftJoin(productionLines, eq(productionJobOrders.productionLineId, productionLines.id))
       .leftJoin(orders, eq(productionJobOrders.orderId, orders.id))
+      .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
       .leftJoin(garmentTypes, eq(productionJobOrders.garmentTypeId, garmentTypes.id))
       .leftJoin(processes, eq(productionJobOrders.processId, processes.id))
       .orderBy(desc(productionJobOrders.createdAt));

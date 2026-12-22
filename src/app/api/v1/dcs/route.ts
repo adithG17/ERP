@@ -12,6 +12,7 @@ import { parties, processes, productionLines } from "@/modules/02-masters/schema
 import { orders } from "@/modules/03-merchandising/schema";
 
 const buyerAlias = alias(parties, "dc_buyer_parties");
+const orderBuyerAlias = alias(parties, "dc_order_buyer_parties");
 
 export async function GET() {
   try {
@@ -28,12 +29,16 @@ export async function GET() {
             processName: processes.name,
             partyName: parties.name,
             orderNo: orders.orderNo,
+            styleNo: orders.styleNo,
+            buyerCode: orderBuyerAlias.code,
+            buyerName: orderBuyerAlias.name,
             status: jobWorkDcs.status,
           })
           .from(jobWorkDcs)
           .leftJoin(processes, eq(jobWorkDcs.processId, processes.id))
           .leftJoin(parties, eq(jobWorkDcs.partyId, parties.id))
           .leftJoin(orders, eq(jobWorkDcs.orderId, orders.id))
+          .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
           .orderBy(desc(jobWorkDcs.createdAt))
           .limit(100),
         db.select().from(jobWorkDcItems),
@@ -46,10 +51,14 @@ export async function GET() {
             stockDomain: storeIssues.stockDomain,
             partyName: parties.name,
             orderNo: orders.orderNo,
+            styleNo: orders.styleNo,
+            buyerCode: orderBuyerAlias.code,
+            buyerName: orderBuyerAlias.name,
           })
           .from(storeIssues)
           .leftJoin(parties, eq(storeIssues.partyId, parties.id))
           .leftJoin(orders, eq(storeIssues.orderId, orders.id))
+          .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
           .orderBy(desc(storeIssues.createdAt))
           .limit(100),
         db.select().from(storeIssueItems),
@@ -64,12 +73,16 @@ export async function GET() {
             lineName: productionLines.name,
             toProcessName: processes.name,
             orderNo: orders.orderNo,
+            styleNo: orders.styleNo,
+            buyerCode: orderBuyerAlias.code,
+            buyerName: orderBuyerAlias.name,
           })
           .from(pieceMovements)
           .leftJoin(parties, eq(pieceMovements.partyId, parties.id))
           .leftJoin(productionLines, eq(pieceMovements.productionLineId, productionLines.id))
           .leftJoin(processes, eq(pieceMovements.toProcessId, processes.id))
           .leftJoin(orders, eq(pieceMovements.orderId, orders.id))
+          .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
           .orderBy(desc(pieceMovements.createdAt))
           .limit(100),
         db.select().from(pieceMovementItems),
@@ -80,6 +93,9 @@ export async function GET() {
             docDate: shipments.dispatchDate,
             buyerName: buyerAlias.name,
             orderNo: orders.orderNo,
+            styleNo: orders.styleNo,
+            buyerCode: orderBuyerAlias.code,
+            orderBuyerName: orderBuyerAlias.name,
             totalCartons: shipments.totalCartons,
             totalPcs: shipments.totalPcs,
             status: shipments.status,
@@ -87,6 +103,7 @@ export async function GET() {
           .from(shipments)
           .leftJoin(buyerAlias, eq(shipments.buyerId, buyerAlias.id))
           .leftJoin(orders, eq(shipments.orderId, orders.id))
+          .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
           .orderBy(desc(shipments.createdAt))
           .limit(100),
       ]);
@@ -105,6 +122,9 @@ export async function GET() {
           subType: `${d.processName ?? "Job Work"} (${d.stockDomain})`,
           partyOrLine: d.partyName ?? "—",
           orderNo: d.orderNo ?? "General",
+          styleNo: d.styleNo ?? null,
+          buyerCode: d.buyerCode ?? null,
+          buyerName: d.buyerName ?? null,
           qtyDisplay: `${totalKgs.toFixed(3)} Kg`,
           status: d.status,
           printHref: `/yarn-fabric/dcs/${d.id}/print`,
@@ -125,6 +145,9 @@ export async function GET() {
           subType: `${r.issueType} (${r.stockDomain})`,
           partyOrLine: r.partyName ?? "Internal Floor",
           orderNo: r.orderNo ?? "General",
+          styleNo: r.styleNo ?? null,
+          buyerCode: r.buyerCode ?? null,
+          buyerName: r.buyerName ?? null,
           qtyDisplay: `${totalQty.toFixed(2)}`,
           status: "POSTED",
           printHref: `/procurement/issues/${r.id}/print`,
@@ -144,6 +167,9 @@ export async function GET() {
           subType: `${p.movementType} → ${p.toProcessName ?? "Dept"}`,
           partyOrLine: p.isInside ? p.lineName ?? "In-House Floor" : p.partyName ?? "Job Worker",
           orderNo: p.orderNo ?? "—",
+          styleNo: p.styleNo ?? null,
+          buyerCode: p.buyerCode ?? null,
+          buyerName: p.buyerName ?? null,
           qtyDisplay: `${pcs} Pcs`,
           status: "POSTED",
           printHref: `/production/pieces/${p.id}/print`,
@@ -160,6 +186,9 @@ export async function GET() {
         subType: "BUYER_SHIPMENT_DC",
         partyOrLine: s.buyerName ?? "Buyer",
         orderNo: s.orderNo ?? "—",
+        styleNo: s.styleNo ?? null,
+        buyerCode: s.buyerCode ?? null,
+        buyerName: s.orderBuyerName ?? s.buyerName ?? null,
         qtyDisplay: `${s.totalPcs} Pcs (${s.totalCartons} Ctns)`,
         status: s.status,
         printHref: `/dispatch/shipments/${s.id}/print`,

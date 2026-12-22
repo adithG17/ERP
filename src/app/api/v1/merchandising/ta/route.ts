@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
@@ -17,6 +17,7 @@ export async function GET() {
         orderId: orders.id,
         orderNo: orders.orderNo,
         styleNo: orders.styleNo,
+        buyerCode: parties.code,
         buyerName: parties.name,
         deliveryDate: orders.deliveryDate,
         category: orderTaTasks.category,
@@ -33,6 +34,7 @@ export async function GET() {
       .from(orderTaTasks)
       .innerJoin(orders, eq(orderTaTasks.orderId, orders.id))
       .leftJoin(parties, eq(orders.buyerId, parties.id))
+      .where(ne(orders.status, "ARCHIVED"))
       .orderBy(asc(orderTaTasks.plannedEnd), asc(orderTaTasks.seqNo));
 
     return NextResponse.json({ tasks: rows });

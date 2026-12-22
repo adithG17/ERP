@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { desc, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
@@ -16,6 +17,8 @@ import { postStockLedgerEntries } from "@/modules/05-procurement-stores/stockLed
 import { parties, processes } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
 
+const orderBuyerAlias = alias(parties, "yfdc_order_buyer");
+
 export async function GET() {
   try {
     await requirePermission("04-yarn-fabric", "dcs", "view");
@@ -31,6 +34,9 @@ export async function GET() {
         programId: jobWorkDcs.programId,
         orderId: jobWorkDcs.orderId,
         orderNo: orders.orderNo,
+        styleNo: orders.styleNo,
+        buyerCode: orderBuyerAlias.code,
+        buyerName: orderBuyerAlias.name,
         stockDomain: jobWorkDcs.stockDomain,
         vehicleNo: jobWorkDcs.vehicleNo,
         status: jobWorkDcs.status,
@@ -39,6 +45,7 @@ export async function GET() {
       .leftJoin(processes, eq(jobWorkDcs.processId, processes.id))
       .leftJoin(parties, eq(jobWorkDcs.partyId, parties.id))
       .leftJoin(orders, eq(jobWorkDcs.orderId, orders.id))
+      .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
       .orderBy(desc(jobWorkDcs.createdAt));
 
     const items = await db.select().from(jobWorkDcItems);

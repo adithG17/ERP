@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/core/db";
-import { requirePermission } from "@/core/auth";
+import { hasPermission, requireAuth, requirePermission } from "@/core/auth";
 import { recordAuditLog } from "@/core/audit";
 import { assertUpdatedRow } from "@/core/db/concurrency";
 import { resolveOrCreateMasterByName } from "@/core/db/resolveMaster";
@@ -131,7 +131,7 @@ const putOrderSchema = z.discriminatedUnion("section", [
     saleRate: z.union([z.string(), z.number()]),
     currencyId: z.number().int().optional().nullable(),
     conversionRate: z.union([z.string(), z.number()]),
-    status: z.enum(["DRAFT", "CONFIRMED", "IN_PRODUCTION", "CLOSED", "CANCELLED"]),
+    status: z.enum(["DRAFT", "CONFIRMED", "IN_PRODUCTION", "CLOSED", "CANCELLED", "ARCHIVED"]),
     remarks: z.string().optional().nullable(),
   }),
   z.object({
@@ -489,6 +489,122 @@ export async function PUT(
     });
 
     return NextResponse.json({ order: savedOrder });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+const archiveActionSchema = z.object({
+  action: z.enum(["ARCHIVE", "RESTORE"]),
+  version: z.number().int().optional(),
+});
+
+async function setOrderArchiveState(
+  orderId: number,
+  action: "ARCHIVE" | "RESTORE",
+  version?: number
+) {
+  const user = await requireAuth();
+  if (
+    !hasPermission(user, "03-merchandising", "orders", "delete") &&
+    !hasPermission(user, "03-merchandising", "orders", "edit")
+  ) {
+    throw new Error("FORBIDDEN");
+  }
+
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+    if (!existing) {
+      throw new Error("Order not found");
+    }
+
+    const nextStatus =
+      action === "ARCHIVE"
+        ? "ARCHIVED"
+        : existing.budgetStatus === "APPROVED"
+          ? "CONFIRMED"
+          : "DRAFT";
+
+    const whereClause =
+      version !== undefined
+        ? and(eq(orders.id, orderId), eq(orders.version, version))
+        : eq(orders.id, orderId);
+
+    const updated = assertUpdatedRow(
+      await tx
+        .update(orders)
+        .set({
+          status: nextStatus,
+          version: existing.version + 1,
+          updatedAt: new Date(),
+          updatedBy: user.id,
+        })
+        .where(whereClause)
+        .returning()
+    );
+
+    await recordAuditLog(
+      {
+        userId: user.id,
+        username: user.username,
+        action: action === "ARCHIVE" ? "DELETE" : "REOPEN",
+        moduleCode: "03-merchandising",
+        entityType: "orders",
+        entityId: orderId,
+        documentNo: updated.orderNo,
+        beforeJson: { status: existing.status, version: existing.version },
+        afterJson: { status: updated.status, version: updated.version },
+        summary:
+          action === "ARCHIVE"
+            ? `Archived order ${updated.orderNo}`
+            : `Restored archived order ${updated.orderNo} (${updated.status})`,
+      },
+      tx
+    );
+
+    return updated;
+  });
+}
+
+export async function PATCH(
+  req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const orderId = Number(id);
+    const body = archiveActionSchema.parse(await req.json());
+    const updated = await setOrderArchiveState(orderId, body.action, body.version);
+    return NextResponse.json({ order: updated });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+export async function DELETE(
+  req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const orderId = Number(id);
+    const { searchParams } = new URL(req.url);
+    const versionParam = searchParams.get("version");
+    let version = versionParam ? Number(versionParam) : undefined;
+    if (version === undefined) {
+      try {
+        const raw = await req.json();
+        if (raw && typeof raw.version === "number") version = raw.version;
+      } catch {
+        // Optional body
+      }
+    }
+    const updated = await setOrderArchiveState(orderId, "ARCHIVE", version);
+    return NextResponse.json({ order: updated });
   } catch (err) {
     return handleApiError(err);
   }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { desc, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
@@ -10,6 +11,8 @@ import { bills, debitNoteItems, debitNotes } from "@/modules/08-billing/schema";
 import { postPartyLedgerEntries } from "@/modules/09-accounting/partyLedgerService";
 import { debitReasons, parties, processes } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
+
+const orderBuyerAlias = alias(parties, "dn_order_buyer");
 
 export async function GET() {
   try {
@@ -22,6 +25,9 @@ export async function GET() {
           debitDate: debitNotes.debitDate,
           partyName: parties.name,
           orderNo: orders.orderNo,
+          styleNo: orders.styleNo,
+          buyerCode: orderBuyerAlias.code,
+          buyerName: orderBuyerAlias.name,
           billNo: bills.billNo,
           reasonName: debitReasons.name,
           processName: processes.name,
@@ -31,6 +37,7 @@ export async function GET() {
         .from(debitNotes)
         .leftJoin(parties, eq(debitNotes.partyId, parties.id))
         .leftJoin(orders, eq(debitNotes.orderId, orders.id))
+        .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
         .leftJoin(bills, eq(debitNotes.billId, bills.id))
         .leftJoin(debitReasons, eq(debitNotes.debitReasonId, debitReasons.id))
         .leftJoin(processes, eq(debitNotes.processId, processes.id))

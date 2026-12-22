@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { desc, eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
@@ -9,6 +10,8 @@ import { handleApiError } from "@/core/http/apiResponse";
 import { rateQuotationItems, rateQuotations } from "@/modules/04-yarn-fabric/schema";
 import { parties, processes } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
+
+const orderBuyerAlias = alias(parties, "qtn_order_buyer");
 
 export async function GET() {
   try {
@@ -24,6 +27,9 @@ export async function GET() {
         processName: processes.name,
         orderId: rateQuotations.orderId,
         orderNo: orders.orderNo,
+        styleNo: orders.styleNo,
+        buyerCode: orderBuyerAlias.code,
+        buyerName: orderBuyerAlias.name,
         partyQuoteRef: rateQuotations.partyQuoteRef,
         quoteDomain: rateQuotations.quoteDomain,
         status: rateQuotations.status,
@@ -34,6 +40,7 @@ export async function GET() {
       .leftJoin(parties, eq(rateQuotations.partyId, parties.id))
       .leftJoin(processes, eq(rateQuotations.processId, processes.id))
       .leftJoin(orders, eq(rateQuotations.orderId, orders.id))
+      .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
       .orderBy(desc(rateQuotations.createdAt));
 
     const items = await db.select().from(rateQuotationItems);

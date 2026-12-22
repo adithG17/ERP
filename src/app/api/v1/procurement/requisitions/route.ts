@@ -10,6 +10,7 @@ import {
   materialRequisitionItems,
   materialRequisitions,
 } from "@/modules/05-procurement-stores/schema";
+import { parties } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
 
 export async function GET() {
@@ -23,12 +24,16 @@ export async function GET() {
         reqDomain: materialRequisitions.reqDomain,
         orderId: materialRequisitions.orderId,
         orderNo: orders.orderNo,
+        styleNo: orders.styleNo,
+        buyerCode: parties.code,
+        buyerName: parties.name,
         isSpecialReq: materialRequisitions.isSpecialReq,
         status: materialRequisitions.status,
         remarks: materialRequisitions.remarks,
       })
       .from(materialRequisitions)
       .leftJoin(orders, eq(materialRequisitions.orderId, orders.id))
+      .leftJoin(parties, eq(orders.buyerId, parties.id))
       .orderBy(desc(materialRequisitions.createdAt));
 
     const items = await db.select().from(materialRequisitionItems);

@@ -8,7 +8,7 @@ import { assertUpdatedRow } from "@/core/db/concurrency";
 import { generateDocumentNumber, getActiveFinancialYear } from "@/core/numbering";
 import { handleApiError } from "@/core/http/apiResponse";
 import { shipmentSchedules } from "@/modules/07-dispatch/schema";
-import { countries, ports, shipmentWeeks } from "@/modules/02-masters/schema";
+import { countries, parties, ports, shipmentWeeks } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
 
 export async function GET() {
@@ -21,6 +21,8 @@ export async function GET() {
         orderId: shipmentSchedules.orderId,
         orderNo: orders.orderNo,
         styleNo: orders.styleNo,
+        buyerCode: parties.code,
+        buyerName: parties.name,
         plannedShipDate: shipmentSchedules.plannedShipDate,
         weekNo: shipmentWeeks.weekNo,
         countryName: countries.name,
@@ -33,6 +35,7 @@ export async function GET() {
       })
       .from(shipmentSchedules)
       .leftJoin(orders, eq(shipmentSchedules.orderId, orders.id))
+      .leftJoin(parties, eq(orders.buyerId, parties.id))
       .leftJoin(shipmentWeeks, eq(shipmentSchedules.shipmentWeekId, shipmentWeeks.id))
       .leftJoin(countries, eq(shipmentSchedules.countryId, countries.id))
       .leftJoin(ports, eq(shipmentSchedules.portId, ports.id))

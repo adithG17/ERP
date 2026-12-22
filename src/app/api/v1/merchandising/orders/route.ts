@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq, ilike, or } from "drizzle-orm";
+import { and, desc, eq, ilike, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
@@ -16,9 +16,14 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const status = searchParams.get("status")?.trim();
     const q = searchParams.get("q")?.trim();
+    const includeArchived = searchParams.get("includeArchived") === "true";
 
     const conditions = [];
-    if (status) conditions.push(eq(orders.status, status));
+    if (status) {
+      conditions.push(eq(orders.status, status));
+    } else if (!includeArchived) {
+      conditions.push(ne(orders.status, "ARCHIVED"));
+    }
     if (q) {
       conditions.push(
         or(ilike(orders.orderNo, `%${q}%`), ilike(orders.styleNo, `%${q}%`))
@@ -35,6 +40,7 @@ export async function GET(req: Request) {
           orderDate: orders.orderDate,
           deliveryDate: orders.deliveryDate,
           buyerId: orders.buyerId,
+          buyerCode: parties.code,
           buyerName: parties.name,
           merchandiserName: merchandisers.name,
           styleName: styles.name,

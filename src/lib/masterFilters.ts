@@ -115,7 +115,7 @@ export function filterStoreIssueParties<T extends PartyLookup>(
   issueType: string,
   stockDomain: string
 ): T[] {
-  if (issueType === "JOB_RETURN") {
+  if (issueType === "JOB_RETURN" || issueType === "SUBCONTRACTOR_ISSUE") {
     return filterPartiesByRole(parties, "JOB_WORKER");
   }
   if (issueType === "PURCHASE_RETURN") {

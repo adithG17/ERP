@@ -16,6 +16,8 @@ export type StockTxnType =
   | "PURCHASE_RETURN"
   | "JOB_RETURN"
   | "STORE_ISSUE"
+  | "SUBCONTRACTOR_ISSUE"
+  | "STORE_RETURN"
   | "ADJUSTMENT";
 
 export interface StockLedgerEntryInput {

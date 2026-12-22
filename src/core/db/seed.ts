@@ -321,7 +321,6 @@ async function main() {
   }
 
   for (const p of [
-    { name: "Yarn Purchase", category: "YARN_FABRIC", inputUomId: kgsUom, outputUomId: kgsUom, billingUomId: kgsUom, defaultLossPct: "0" },
     { name: "Yarn Dyeing", category: "YARN_FABRIC", inputUomId: kgsUom, outputUomId: kgsUom, billingUomId: kgsUom, isColorWise: true, defaultLossPct: "4" },
     { name: "Knitting", category: "YARN_FABRIC", inputUomId: kgsUom, outputUomId: kgsUom, billingUomId: kgsUom, defaultLossPct: "2" },
     { name: "Fabric Dyeing", category: "YARN_FABRIC", inputUomId: kgsUom, outputUomId: kgsUom, billingUomId: kgsUom, isColorWise: true, defaultLossPct: "8" },

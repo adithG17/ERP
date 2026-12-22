@@ -27,6 +27,7 @@ export interface PieceDcState {
   bundles: string;
   weightKgs: string;
   bundleCode: string;
+  partyDcNo: string;
   vehicleNo: string;
   items: {
     colorComboId: number;
@@ -60,6 +61,11 @@ export function PieceDcForm({ lookups, pcsForm, setPcsForm, onSubmit }: Props) {
     setShifts,
   } = lookups;
 
+  const isReceipt = pcsForm.movementType.endsWith("_RECEIPT");
+  const isBit = pcsForm.movementType.startsWith("BIT_");
+  const showMistakeQty = isReceipt;
+  const showRatePerPc = !pcsForm.isInside;
+
   const totalGood = pcsForm.items.reduce((sum, i) => sum + Number(i.goodQty || 0), 0);
   const totalMistake = pcsForm.items.reduce((sum, i) => sum + Number(i.mistakeQty || 0), 0);
 
@@ -68,6 +74,33 @@ export function PieceDcForm({ lookups, pcsForm, setPcsForm, onSubmit }: Props) {
       <FormSection first title="Challan Header">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           <Field>
+            <FieldLabel>Movement Case *</FieldLabel>
+            <SmartSelect
+              value={pcsForm.movementType}
+              allowEmpty={false}
+              options={[
+                { value: "PIECE_DELIVERY", label: "Garment Piece Delivery (Outward)" },
+                { value: "BIT_DELIVERY", label: "Cut Panel / Bit Delivery (Outward)" },
+                { value: "PIECE_RECEIPT", label: "Garment Piece Receipt (Inward)" },
+                { value: "BIT_RECEIPT", label: "Cut Panel / Bit Receipt (Inward)" },
+              ]}
+              onChange={(val) => {
+                const nextType = String(val);
+                const nextIsReceipt = nextType.endsWith("_RECEIPT");
+                setPcsForm({
+                  ...pcsForm,
+                  movementType: nextType,
+                  fromProcessId: nextIsReceipt ? 0 : pcsForm.fromProcessId,
+                  partyDcNo: nextIsReceipt ? pcsForm.partyDcNo : "",
+                  items: pcsForm.items.map((item) => ({
+                    ...item,
+                    mistakeQty: nextIsReceipt ? item.mistakeQty : "",
+                  })),
+                });
+              }}
+            />
+          </Field>
+          <Field>
             <FieldLabel htmlFor="pcs-dc-date">DC Date *</FieldLabel>
             <Input
               id="pcs-dc-date"
@@ -75,20 +108,6 @@ export function PieceDcForm({ lookups, pcsForm, setPcsForm, onSubmit }: Props) {
               required
               value={pcsForm.docDate}
               onChange={(e) => setPcsForm({ ...pcsForm, docDate: e.target.value })}
-            />
-          </Field>
-          <Field>
-            <FieldLabel>DC Movement Type</FieldLabel>
-            <SmartSelect
-              value={pcsForm.movementType}
-              allowEmpty={false}
-              options={[
-                { value: "PIECE_DELIVERY", label: "PIECE_DELIVERY (Issue to Dept/Party)" },
-                { value: "BIT_DELIVERY", label: "BIT_DELIVERY (Cut Panel Issue)" },
-                { value: "PIECE_RECEIPT", label: "PIECE_RECEIPT (Floor Receipt)" },
-                { value: "BIT_RECEIPT", label: "BIT_RECEIPT (Panel Receipt)" },
-              ]}
-              onChange={(val) => setPcsForm({ ...pcsForm, movementType: String(val) })}
             />
           </Field>
           <Field>
@@ -101,21 +120,23 @@ export function PieceDcForm({ lookups, pcsForm, setPcsForm, onSubmit }: Props) {
               onChange={(val) => setPcsForm({ ...pcsForm, orderId: Number(val) })}
             />
           </Field>
+          {!isReceipt && (
+            <Field>
+              <FieldLabel>From Process</FieldLabel>
+              <SmartSelect
+                value={pcsForm.fromProcessId}
+                emptyOptionLabel="None"
+                placeholder="Optional (e.g. Cutting)"
+                options={filterProcessesByCategory(processes, "GARMENT_CMT").map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                }))}
+                onChange={(val) => setPcsForm({ ...pcsForm, fromProcessId: Number(val) || 0 })}
+              />
+            </Field>
+          )}
           <Field>
-            <FieldLabel>From Process</FieldLabel>
-            <SmartSelect
-              value={pcsForm.fromProcessId}
-              emptyOptionLabel="None"
-              placeholder="Optional (e.g. Cutting)"
-              options={filterProcessesByCategory(processes, "GARMENT_CMT").map((p) => ({
-                value: p.id,
-                label: p.name,
-              }))}
-              onChange={(val) => setPcsForm({ ...pcsForm, fromProcessId: Number(val) || 0 })}
-            />
-          </Field>
-          <Field>
-            <FieldLabel>To Process *</FieldLabel>
+            <FieldLabel>{isReceipt ? "Receiving Process *" : "To Process *"}</FieldLabel>
             <SmartSelect
               value={pcsForm.toProcessId}
               allowEmpty={false}
@@ -155,64 +176,103 @@ export function PieceDcForm({ lookups, pcsForm, setPcsForm, onSubmit }: Props) {
               value={pcsForm.isInside ? "IN" : "OUT"}
               allowEmpty={false}
               options={[
-                { value: "IN", label: "Inside Production Line" },
+                { value: "IN", label: "In-House Production Line" },
                 { value: "OUT", label: "Outside CMT / Print Party" },
               ]}
-              onChange={(val) => setPcsForm({ ...pcsForm, isInside: val === "IN" })}
-            />
-          </Field>
-          {pcsForm.isInside ? (
-            <Field>
-              <FieldLabel>Production Line</FieldLabel>
-              <SmartSelect
-                value={pcsForm.productionLineId}
-                emptyOptionLabel="None"
-                placeholder="Optional"
-                options={lines.map((l) => ({ value: l.id, label: l.name }))}
-                onChange={(val) => setPcsForm({ ...pcsForm, productionLineId: Number(val) || 0 })}
-                quickAdd={{
-                  catalogType: "production_lines",
-                  placeholderLabel: "line",
-                  onCreated: (c) => {
-                    setLines((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
-                    setPcsForm((prev) => ({ ...prev, productionLineId: c.id }));
-                  },
-                }}
-              />
-            </Field>
-          ) : (
-            <Field>
-              <FieldLabel>Party / Contractor</FieldLabel>
-              <SmartSelect
-                value={pcsForm.partyId}
-                emptyOptionLabel="None"
-                placeholder="Select Party..."
-                options={filterPartiesByRole(parties, "JOB_WORKER", pcsForm.toProcessId).map((p) => ({
-                  value: p.id,
-                  label: p.name,
-                }))}
-                onChange={(val) => setPcsForm({ ...pcsForm, partyId: Number(val) || 0 })}
-              />
-            </Field>
-          )}
-          <Field>
-            <FieldLabel>Shift</FieldLabel>
-            <SmartSelect
-              value={pcsForm.shiftId}
-              emptyOptionLabel="None"
-              placeholder="Optional"
-              options={shifts.map((s) => ({ value: s.id, label: s.name }))}
-              onChange={(val) => setPcsForm({ ...pcsForm, shiftId: Number(val) || 0 })}
-              quickAdd={{
-                catalogType: "shifts",
-                placeholderLabel: "shift",
-                onCreated: (c) => {
-                  setShifts((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
-                  setPcsForm((prev) => ({ ...prev, shiftId: c.id }));
-                },
+              onChange={(val) => {
+                const nextInside = val === "IN";
+                setPcsForm({
+                  ...pcsForm,
+                  isInside: nextInside,
+                  partyId: nextInside ? 0 : pcsForm.partyId,
+                  vehicleNo: nextInside ? "" : pcsForm.vehicleNo,
+                  partyDcNo: nextInside ? "" : pcsForm.partyDcNo,
+                  productionLineId: nextInside ? pcsForm.productionLineId : 0,
+                  shiftId: nextInside ? pcsForm.shiftId : 0,
+                  items: pcsForm.items.map((item) => ({
+                    ...item,
+                    ratePerPc: nextInside ? "" : item.ratePerPc,
+                  })),
+                });
               }}
             />
           </Field>
+          {pcsForm.isInside ? (
+            <>
+              <Field>
+                <FieldLabel>Production Line</FieldLabel>
+                <SmartSelect
+                  value={pcsForm.productionLineId}
+                  emptyOptionLabel="None"
+                  placeholder="Optional"
+                  options={lines.map((l) => ({ value: l.id, label: l.name }))}
+                  onChange={(val) => setPcsForm({ ...pcsForm, productionLineId: Number(val) || 0 })}
+                  quickAdd={{
+                    catalogType: "production_lines",
+                    placeholderLabel: "line",
+                    onCreated: (c) => {
+                      setLines((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                      setPcsForm((prev) => ({ ...prev, productionLineId: c.id }));
+                    },
+                  }}
+                />
+              </Field>
+              <Field>
+                <FieldLabel>Shift</FieldLabel>
+                <SmartSelect
+                  value={pcsForm.shiftId}
+                  emptyOptionLabel="None"
+                  placeholder="Optional"
+                  options={shifts.map((s) => ({ value: s.id, label: s.name }))}
+                  onChange={(val) => setPcsForm({ ...pcsForm, shiftId: Number(val) || 0 })}
+                  quickAdd={{
+                    catalogType: "shifts",
+                    placeholderLabel: "shift",
+                    onCreated: (c) => {
+                      setShifts((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                      setPcsForm((prev) => ({ ...prev, shiftId: c.id }));
+                    },
+                  }}
+                />
+              </Field>
+            </>
+          ) : (
+            <>
+              <Field>
+                <FieldLabel>Party / Contractor *</FieldLabel>
+                <SmartSelect
+                  value={pcsForm.partyId}
+                  allowEmpty={false}
+                  placeholder="Select Party..."
+                  options={filterPartiesByRole(parties, "JOB_WORKER", pcsForm.toProcessId).map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                  }))}
+                  onChange={(val) => setPcsForm({ ...pcsForm, partyId: Number(val) || 0 })}
+                />
+              </Field>
+              {isReceipt && (
+                <Field>
+                  <FieldLabel htmlFor="pcs-party-dc">Party DC No</FieldLabel>
+                  <Input
+                    id="pcs-party-dc"
+                    value={pcsForm.partyDcNo ?? ""}
+                    onChange={(e) => setPcsForm({ ...pcsForm, partyDcNo: e.target.value })}
+                    placeholder="Contractor challan no"
+                  />
+                </Field>
+              )}
+              <Field>
+                <FieldLabel htmlFor="pcs-vehicle">Vehicle No</FieldLabel>
+                <Input
+                  id="pcs-vehicle"
+                  value={pcsForm.vehicleNo}
+                  onChange={(e) => setPcsForm({ ...pcsForm, vehicleNo: e.target.value })}
+                  placeholder="Optional"
+                />
+              </Field>
+            </>
+          )}
           <Field>
             <FieldLabel htmlFor="pcs-bundles">Bundles</FieldLabel>
             <Input
@@ -250,20 +310,11 @@ export function PieceDcForm({ lookups, pcsForm, setPcsForm, onSubmit }: Props) {
               placeholder="BDL-001"
             />
           </Field>
-          <Field>
-            <FieldLabel htmlFor="pcs-vehicle">Vehicle No</FieldLabel>
-            <Input
-              id="pcs-vehicle"
-              value={pcsForm.vehicleNo}
-              onChange={(e) => setPcsForm({ ...pcsForm, vehicleNo: e.target.value })}
-              placeholder="Optional"
-            />
-          </Field>
         </div>
       </FormSection>
 
       <LineItemsSection
-        title="Garment Piece Lines"
+        title={isBit ? "Cut Panel Lines" : "Garment Piece Lines"}
         count={pcsForm.items.length}
         action={
           <Button
@@ -285,7 +336,9 @@ export function PieceDcForm({ lookups, pcsForm, setPcsForm, onSubmit }: Props) {
         }
         footer={
           <>
-            <span>Total Mistake: <strong className="text-foreground font-semibold">{totalMistake} pcs</strong></span>
+            {showMistakeQty && (
+              <span>Total Mistake: <strong className="text-foreground font-semibold">{totalMistake} pcs</strong></span>
+            )}
             <span>Total Good: <strong className="text-foreground font-semibold">{totalGood} pcs</strong></span>
           </>
         }
@@ -297,8 +350,12 @@ export function PieceDcForm({ lookups, pcsForm, setPcsForm, onSubmit }: Props) {
               <th className="py-2 px-1.5 min-w-[170px]">Color Combo</th>
               <th className="py-2 px-1.5 min-w-[130px]">Size</th>
               <th className="py-2 px-1.5 w-[124px] text-right">Good Qty (Pcs) *</th>
-              <th className="py-2 px-1.5 w-[124px] text-right">Mistake Qty</th>
-              <th className="py-2 px-1.5 w-[112px] text-right">Rate / Pc (₹)</th>
+              {showMistakeQty && (
+                <th className="py-2 px-1.5 w-[124px] text-right">Mistake / Reject</th>
+              )}
+              {showRatePerPc && (
+                <th className="py-2 px-1.5 w-[112px] text-right">Rate / Pc (₹)</th>
+              )}
               <th className="py-2 pl-1 pr-2.5 w-9"></th>
             </tr>
           </thead>
@@ -309,69 +366,70 @@ export function PieceDcForm({ lookups, pcsForm, setPcsForm, onSubmit }: Props) {
                   {idx + 1}
                 </td>
                 <td className="py-2 px-1.5">
-                    <SmartSelect
-                      compact
-                      value={item.colorComboId}
-                      emptyOptionLabel="None"
-                      placeholder="Combo..."
-                      options={colorCombos.map((c) => ({ value: c.id, label: c.name }))}
-                      onChange={(val) => {
+                  <SmartSelect
+                    compact
+                    value={item.colorComboId}
+                    emptyOptionLabel="None"
+                    placeholder="Combo..."
+                    options={colorCombos.map((c) => ({ value: c.id, label: c.name }))}
+                    onChange={(val) => {
+                      const n = [...pcsForm.items];
+                      n[idx] = { ...item, colorComboId: Number(val) || 0 };
+                      setPcsForm({ ...pcsForm, items: n });
+                    }}
+                    quickAdd={{
+                      catalogType: "color_combos",
+                      placeholderLabel: "color combo",
+                      onCreated: (c) => {
+                        setColorCombos((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
                         const n = [...pcsForm.items];
-                        n[idx] = { ...item, colorComboId: Number(val) || 0 };
+                        n[idx] = { ...item, colorComboId: c.id };
                         setPcsForm({ ...pcsForm, items: n });
-                      }}
-                      quickAdd={{
-                        catalogType: "color_combos",
-                        placeholderLabel: "color combo",
-                        onCreated: (c) => {
-                          setColorCombos((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
-                          const n = [...pcsForm.items];
-                          n[idx] = { ...item, colorComboId: c.id };
-                          setPcsForm({ ...pcsForm, items: n });
-                        },
-                      }}
-                    />
-                  </td>
-                  <td className="py-2 px-1.5">
-                    <SmartSelect
-                      compact
-                      value={item.sizeId}
-                      emptyOptionLabel="None"
-                      placeholder="Size..."
-                      options={sizes.map((s) => ({ value: s.id, label: s.name }))}
-                      onChange={(val) => {
+                      },
+                    }}
+                  />
+                </td>
+                <td className="py-2 px-1.5">
+                  <SmartSelect
+                    compact
+                    value={item.sizeId}
+                    emptyOptionLabel="None"
+                    placeholder="Size..."
+                    options={sizes.map((s) => ({ value: s.id, label: s.name }))}
+                    onChange={(val) => {
+                      const n = [...pcsForm.items];
+                      n[idx] = { ...item, sizeId: Number(val) || 0 };
+                      setPcsForm({ ...pcsForm, items: n });
+                    }}
+                    quickAdd={{
+                      catalogType: "sizes",
+                      placeholderLabel: "size",
+                      onCreated: (c) => {
+                        setSizes((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
                         const n = [...pcsForm.items];
-                        n[idx] = { ...item, sizeId: Number(val) || 0 };
+                        n[idx] = { ...item, sizeId: c.id };
                         setPcsForm({ ...pcsForm, items: n });
-                      }}
-                      quickAdd={{
-                        catalogType: "sizes",
-                        placeholderLabel: "size",
-                        onCreated: (c) => {
-                          setSizes((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
-                          const n = [...pcsForm.items];
-                          n[idx] = { ...item, sizeId: c.id };
-                          setPcsForm({ ...pcsForm, items: n });
-                        },
-                      }}
-                    />
-                  </td>
-                  <td className="py-2 px-1.5">
-                    <Input
-                      aria-label={`Good Qty line ${idx + 1}`}
-                      type="number"
-                      min={0}
-                      required
-                      value={item.goodQty}
-                      onChange={(e) => {
-                        const n = [...pcsForm.items];
-                        n[idx] = { ...item, goodQty: sanitizeNumericInput(e.target.value, false) };
-                        setPcsForm({ ...pcsForm, items: n });
-                      }}
-                      placeholder="200"
-                      className="h-8 text-xs text-right tabular-nums"
-                    />
-                  </td>
+                      },
+                    }}
+                  />
+                </td>
+                <td className="py-2 px-1.5">
+                  <Input
+                    aria-label={`Good Qty line ${idx + 1}`}
+                    type="number"
+                    min={0}
+                    required
+                    value={item.goodQty}
+                    onChange={(e) => {
+                      const n = [...pcsForm.items];
+                      n[idx] = { ...item, goodQty: sanitizeNumericInput(e.target.value, false) };
+                      setPcsForm({ ...pcsForm, items: n });
+                    }}
+                    placeholder="200"
+                    className="h-8 text-xs text-right tabular-nums"
+                  />
+                </td>
+                {showMistakeQty && (
                   <td className="py-2 px-1.5">
                     <Input
                       aria-label={`Mistake Qty line ${idx + 1}`}
@@ -387,6 +445,8 @@ export function PieceDcForm({ lookups, pcsForm, setPcsForm, onSubmit }: Props) {
                       className="h-8 text-xs text-right tabular-nums"
                     />
                   </td>
+                )}
+                {showRatePerPc && (
                   <td className="py-2 px-1.5">
                     <Input
                       aria-label={`Rate per Pc line ${idx + 1}`}
@@ -402,26 +462,27 @@ export function PieceDcForm({ lookups, pcsForm, setPcsForm, onSubmit }: Props) {
                       className="h-8 text-xs text-right tabular-nums"
                     />
                   </td>
-                  <td className="py-2 pl-1 pr-2.5 text-center">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      title="Delete Line"
-                      aria-label={`Delete line ${idx + 1}`}
-                      disabled={pcsForm.items.length === 1}
-                      onClick={() =>
-                        setPcsForm({ ...pcsForm, items: pcsForm.items.filter((_, i) => i !== idx) })
-                      }
-                      className="text-muted-foreground hover:text-destructive hover:bg-destructive-subtle"
-                    >
-                      <Trash2 />
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                )}
+                <td className="py-2 pl-1 pr-2.5 text-center">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    title="Delete Line"
+                    aria-label={`Delete line ${idx + 1}`}
+                    disabled={pcsForm.items.length === 1}
+                    onClick={() =>
+                      setPcsForm({ ...pcsForm, items: pcsForm.items.filter((_, i) => i !== idx) })
+                    }
+                    className="text-muted-foreground hover:text-destructive hover:bg-destructive-subtle"
+                  >
+                    <Trash2 />
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </LineItemsSection>
 
       <FormActionBar
@@ -430,7 +491,14 @@ export function PieceDcForm({ lookups, pcsForm, setPcsForm, onSubmit }: Props) {
         summary={`${pcsForm.items.length} ${pcsForm.items.length === 1 ? "line" : "lines"} · ${totalGood} pcs`}
       >
         <Button type="submit">
-          <Save data-icon="inline-start" /> Issue Garment Piece DC
+          <Save data-icon="inline-start" />{" "}
+          {isReceipt
+            ? isBit
+              ? "Receive Cut Panel Receipt DC"
+              : "Receive Piece Receipt DC"
+            : isBit
+              ? "Issue Cut Panel Delivery DC"
+              : "Issue Piece Delivery DC"}
         </Button>
       </FormActionBar>
     </form>

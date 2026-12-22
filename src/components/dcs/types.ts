@@ -16,11 +16,22 @@ export interface ProgramOption {
   id: number;
   programNo: string;
   status: string;
+  orderId?: number | null;
+  processId?: number | null;
+  partyId?: number | null;
+}
+
+export interface ShipmentOption {
+  id: number;
+  dispatchNo: string;
+  orderId?: number | null;
+  buyerId?: number | null;
 }
 
 export interface ScheduleOption {
   id: number;
   scheduleNo: string;
+  orderId?: number | null;
   orderNo: string | null;
   styleNo?: string | null;
   buyerCode?: string | null;
@@ -38,6 +49,7 @@ export interface DcMasterLookups {
   orders: OrderOptionItem[];
   programs: ProgramOption[];
   schedules: ScheduleOption[];
+  shipments: ShipmentOption[];
   yarnCounts: Lookup[];
   setYarnCounts: React.Dispatch<React.SetStateAction<Lookup[]>>;
   fabrics: Lookup[];

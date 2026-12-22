@@ -27,6 +27,8 @@ export async function GET() {
         id: jobWorkDcs.id,
         dcNo: jobWorkDcs.dcNo,
         dcDate: jobWorkDcs.dcDate,
+        direction: jobWorkDcs.direction,
+        partyDcNo: jobWorkDcs.partyDcNo,
         processId: jobWorkDcs.processId,
         processName: processes.name,
         partyId: jobWorkDcs.partyId,
@@ -65,12 +67,15 @@ export async function GET() {
 
 const createDcSchema = z.object({
   dcDate: z.string(),
+  direction: z.enum(["OUTWARD", "INWARD"]).default("OUTWARD"),
   processId: z.number().int(),
   partyId: z.number().int(),
   programId: z.number().int().optional().nullable(),
   orderId: z.number().int().optional().nullable(),
   locationId: z.number().int().optional().nullable(),
+  toLocationId: z.number().int().optional().nullable(),
   stockDomain: z.enum(["YARN", "GREY_FABRIC", "DYED_FABRIC"]).default("YARN"),
+  partyDcNo: z.string().optional().nullable(),
   vehicleNo: z.string().optional().nullable(),
   deliveredBy: z.string().optional().nullable(),
   headLotNo: z.string().optional().nullable(),
@@ -124,6 +129,7 @@ export async function POST(req: Request) {
         docType: "DC",
       });
 
+      const isInward = body.direction === "INWARD";
       const [dc] = await tx
         .insert(jobWorkDcs)
         .values({
@@ -131,17 +137,20 @@ export async function POST(req: Request) {
           financialYearId: fy.id,
           dcNo,
           dcDate: body.dcDate,
+          direction: body.direction,
           processId: body.processId,
           partyId: body.partyId,
           programId: body.programId || null,
           orderId: body.orderId || null,
           locationId: body.locationId || null,
+          toLocationId: body.toLocationId || null,
           stockDomain: body.stockDomain,
+          partyDcNo: body.partyDcNo || null,
           vehicleNo: body.vehicleNo || null,
           deliveredBy: body.deliveredBy || null,
           headLotNo: body.headLotNo || null,
           goodsValue: String(body.goodsValue ?? "0"),
-          status: "ISSUED",
+          status: isInward ? "RECEIVED" : "ISSUED",
           remarks: body.remarks || null,
           createdBy: user.id,
           updatedBy: user.id,
@@ -173,9 +182,11 @@ export async function POST(req: Request) {
             financialYearId: fy.id,
             txnDate: body.dcDate,
             stockDomain: body.stockDomain,
-            txnType: "JOB_ISSUE_DC" as const,
+            txnType: (isInward ? "JOB_RECEIPT_GRN" : "JOB_ISSUE_DC") as
+              | "JOB_RECEIPT_GRN"
+              | "JOB_ISSUE_DC",
             orderId: body.orderId || null,
-            locationId: body.locationId || null,
+            locationId: (isInward ? body.toLocationId || body.locationId : body.locationId) || null,
             partyId: body.partyId,
             processId: body.processId,
             yarnCountId: item.yarnCountId || null,
@@ -185,12 +196,16 @@ export async function POST(req: Request) {
             diaId: item.diaId || null,
             lotNo: item.lotNo || body.headLotNo || null,
             gsm: item.gsm ?? null,
-            qtyDelta: -Math.abs(qty),
-            bagsRollsDelta: -Math.abs(item.bagsOrRolls),
+            qtyDelta: isInward ? Math.abs(qty) : -Math.abs(qty),
+            bagsRollsDelta: isInward
+              ? Math.abs(item.bagsOrRolls)
+              : -Math.abs(item.bagsOrRolls),
             refDocType: "DC",
             refDocId: dc.id,
             refDocNo: dc.dcNo,
-            remarks: `Issued for job work via ${dc.dcNo}`,
+            remarks: isInward
+              ? `Received from job work via ${dc.dcNo}`
+              : `Issued for job work via ${dc.dcNo}`,
             createdBy: user.id,
           });
         }
@@ -217,7 +232,11 @@ export async function POST(req: Request) {
       if (body.programId) {
         await tx
           .update(yarnFabricPrograms)
-          .set({ status: "ISSUED", updatedAt: new Date(), updatedBy: user.id })
+          .set({
+            status: isInward ? "PARTIAL" : "ISSUED",
+            updatedAt: new Date(),
+            updatedBy: user.id,
+          })
           .where(eq(yarnFabricPrograms.id, body.programId));
       }
 
@@ -231,7 +250,7 @@ export async function POST(req: Request) {
           entityId: dc.id,
           documentNo: dc.dcNo,
           afterJson: dc,
-          summary: `Issued Job-Work DC ${dc.dcNo} and posted ${ledgerEntries.length} stock ledger deductions`,
+          summary: `${isInward ? "Received Inward" : "Issued Outward"} Job-Work DC ${dc.dcNo} and posted ${ledgerEntries.length} stock ledger entries`,
         },
         tx
       );

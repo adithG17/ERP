@@ -55,7 +55,15 @@ export async function GET() {
 const createIssueSchema = z.object({
   issueDate: z.string(),
   issueType: z
-    .enum(["STORE_ISSUE", "PURCHASE_RETURN", "JOB_RETURN", "OPENING", "ADJUSTMENT"])
+    .enum([
+      "STORE_ISSUE",
+      "SUBCONTRACTOR_ISSUE",
+      "STORE_RETURN",
+      "PURCHASE_RETURN",
+      "JOB_RETURN",
+      "OPENING",
+      "ADJUSTMENT",
+    ])
     .default("STORE_ISSUE"),
   stockDomain: z
     .enum(["YARN", "GREY_FABRIC", "DYED_FABRIC", "ACCESSORY", "GENERAL"])
@@ -119,7 +127,7 @@ export async function POST(req: Request) {
         })
         .returning();
 
-      const isInward = body.issueType === "OPENING";
+      const isInward = body.issueType === "OPENING" || body.issueType === "STORE_RETURN";
       const ledgerEntries = [];
 
       for (const item of body.items) {

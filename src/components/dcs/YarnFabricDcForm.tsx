@@ -16,12 +16,14 @@ import type { DcMasterLookups } from "./types";
 
 export interface YarnFabricDcState {
   dcDate: string;
+  direction: "OUTWARD" | "INWARD";
   processId: number;
   partyId: number;
   programId: number;
   orderId: number;
   locationId: number;
-  stockDomain: string;
+  stockDomain: "YARN" | "GREY_FABRIC" | "DYED_FABRIC";
+  partyDcNo: string;
   vehicleNo: string;
   headLotNo: string;
   items: {
@@ -40,6 +42,34 @@ interface Props {
   yfForm: YarnFabricDcState;
   setYfForm: (next: YarnFabricDcState | ((prev: YarnFabricDcState) => YarnFabricDcState)) => void;
   onSubmit: (e: React.FormEvent) => void;
+}
+
+function inferStockDomain(
+  direction: "OUTWARD" | "INWARD",
+  processName: string
+): "YARN" | "GREY_FABRIC" | "DYED_FABRIC" {
+  const n = processName.toLowerCase();
+  if (direction === "OUTWARD") {
+    if (n.includes("yarn") || n.includes("knit")) return "YARN";
+    return "GREY_FABRIC";
+  }
+  if (n.includes("yarn")) return "YARN";
+  if (n.includes("knit")) return "GREY_FABRIC";
+  return "DYED_FABRIC";
+}
+
+function cleanItemsForDomain(
+  items: YarnFabricDcState["items"],
+  domain: "YARN" | "GREY_FABRIC" | "DYED_FABRIC",
+  showColor: boolean
+): YarnFabricDcState["items"] {
+  return items.map((item) => ({
+    ...item,
+    yarnCountId: domain === "YARN" ? item.yarnCountId : 0,
+    fabricId: domain === "YARN" ? 0 : item.fabricId,
+    diaId: domain === "YARN" ? 0 : item.diaId,
+    colorId: showColor ? item.colorId : 0,
+  }));
 }
 
 export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props) {
@@ -61,14 +91,53 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
     setDias,
   } = lookups;
 
+  const direction = yfForm.direction ?? "OUTWARD";
+  const isInward = direction === "INWARD";
+  const selectedProcess = processes.find((p) => p.id === yfForm.processId);
+  const processName = selectedProcess?.name ?? "";
+
+  const isYarn = yfForm.stockDomain === "YARN";
+  const isDyed = yfForm.stockDomain === "DYED_FABRIC";
+  const showColor =
+    isDyed || (isYarn && (isInward || processName.toLowerCase().includes("dye")));
+
   const yfOrderFabrics = filterFabricsForOrder(fabrics, orders, yfForm.orderId);
   const totalBags = yfForm.items.reduce((sum, i) => sum + Number(i.bagsOrRolls || 0), 0);
   const totalKg = yfForm.items.reduce((sum, i) => sum + Number(i.netWeightKgs || 0), 0);
+  const unitCountLabel = isYarn ? "Bags" : "Rolls";
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-5">
       <FormSection first title="Challan Header">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <Field>
+            <FieldLabel>Direction *</FieldLabel>
+            <SmartSelect
+              value={direction}
+              allowEmpty={false}
+              options={[
+                { value: "OUTWARD", label: "Outward — Issue to Job Worker" },
+                { value: "INWARD", label: "Inward — Receive from Job Worker" },
+              ]}
+              onChange={(val) => {
+                const nextDir = val === "INWARD" ? "INWARD" : "OUTWARD";
+                const nextDomain = selectedProcess
+                  ? inferStockDomain(nextDir, selectedProcess.name)
+                  : yfForm.stockDomain;
+                const nextShowColor =
+                  nextDomain === "DYED_FABRIC" ||
+                  (nextDomain === "YARN" &&
+                    (nextDir === "INWARD" || processName.toLowerCase().includes("dye")));
+                setYfForm({
+                  ...yfForm,
+                  direction: nextDir,
+                  stockDomain: nextDomain,
+                  partyDcNo: nextDir === "INWARD" ? yfForm.partyDcNo : "",
+                  items: cleanItemsForDomain(yfForm.items, nextDomain, nextShowColor),
+                });
+              }}
+            />
+          </Field>
           <Field>
             <FieldLabel htmlFor="yf-dc-date">DC Date *</FieldLabel>
             <Input
@@ -80,16 +149,41 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
             />
           </Field>
           <Field>
-            <FieldLabel>Stock Domain</FieldLabel>
+            <FieldLabel>Knit / Dye Program</FieldLabel>
             <SmartSelect
-              value={yfForm.stockDomain}
-              allowEmpty={false}
-              options={[
-                { value: "YARN", label: "YARN" },
-                { value: "GREY_FABRIC", label: "GREY_FABRIC" },
-                { value: "DYED_FABRIC", label: "DYED_FABRIC" },
-              ]}
-              onChange={(val) => setYfForm({ ...yfForm, stockDomain: String(val) })}
+              value={yfForm.programId}
+              emptyOptionLabel="Optional"
+              placeholder="Optional"
+              options={programs.map((p) => ({
+                value: p.id,
+                label: `${p.programNo} (${p.status})`,
+              }))}
+              onChange={(val) => {
+                const nextProgramId = Number(val) || 0;
+                const prog = programs.find((p) => p.id === nextProgramId);
+                if (!prog) {
+                  setYfForm({ ...yfForm, programId: 0 });
+                  return;
+                }
+                const nextProcessId = prog.processId ?? yfForm.processId;
+                const nextProc = processes.find((p) => p.id === nextProcessId);
+                const nextDomain = nextProc
+                  ? inferStockDomain(direction, nextProc.name)
+                  : yfForm.stockDomain;
+                const nextShowColor =
+                  nextDomain === "DYED_FABRIC" ||
+                  (nextDomain === "YARN" &&
+                    (isInward || (nextProc?.name ?? "").toLowerCase().includes("dye")));
+                setYfForm({
+                  ...yfForm,
+                  programId: nextProgramId,
+                  processId: nextProcessId,
+                  partyId: prog.partyId ?? yfForm.partyId,
+                  orderId: prog.orderId ?? yfForm.orderId,
+                  stockDomain: nextDomain,
+                  items: cleanItemsForDomain(yfForm.items, nextDomain, nextShowColor),
+                });
+              }}
             />
           </Field>
           <Field>
@@ -98,18 +192,28 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
               value={yfForm.processId}
               allowEmpty={false}
               placeholder="Select Process..."
-              options={filterProcessesByCategory(processes, "YARN_FABRIC").map((p) => ({
-                value: p.id,
-                label: p.name,
-              }))}
+              options={filterProcessesByCategory(processes, "YARN_FABRIC")
+                .filter((p) => p.name.toLowerCase() !== "yarn purchase")
+                .map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                }))}
               onChange={(val) => {
                 const nextProcessId = Number(val);
+                const proc = processes.find((p) => p.id === nextProcessId);
                 const validParties = filterPartiesByRole(parties, "JOB_WORKER", nextProcessId);
                 const partyValid = validParties.some((p) => p.id === yfForm.partyId);
+                const nextDomain = proc ? inferStockDomain(direction, proc.name) : yfForm.stockDomain;
+                const nextShowColor =
+                  nextDomain === "DYED_FABRIC" ||
+                  (nextDomain === "YARN" &&
+                    (isInward || (proc?.name ?? "").toLowerCase().includes("dye")));
                 setYfForm({
                   ...yfForm,
                   processId: nextProcessId,
                   partyId: partyValid ? yfForm.partyId : 0,
+                  stockDomain: nextDomain,
+                  items: cleanItemsForDomain(yfForm.items, nextDomain, nextShowColor),
                 });
               }}
               quickAdd={{
@@ -122,7 +226,8 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
                       ? prev
                       : [...prev, { ...c, category: "YARN_FABRIC" }]
                   );
-                  setYfForm((prev) => ({ ...prev, processId: c.id }));
+                  const nextDomain = inferStockDomain(direction, c.name);
+                  setYfForm((prev) => ({ ...prev, processId: c.id, stockDomain: nextDomain }));
                 },
               }}
             />
@@ -141,16 +246,27 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
             />
           </Field>
           <Field>
-            <FieldLabel>Knit/Dye Program</FieldLabel>
+            <FieldLabel>Material Stage</FieldLabel>
             <SmartSelect
-              value={yfForm.programId}
-              emptyOptionLabel="Optional"
-              placeholder="Optional"
-              options={programs.map((p) => ({
-                value: p.id,
-                label: `${p.programNo} (${p.status})`,
-              }))}
-              onChange={(val) => setYfForm({ ...yfForm, programId: Number(val) || 0 })}
+              value={yfForm.stockDomain}
+              allowEmpty={false}
+              options={[
+                { value: "YARN", label: "Yarn" },
+                { value: "GREY_FABRIC", label: "Grey Fabric" },
+                { value: "DYED_FABRIC", label: "Dyed / Finished Fabric" },
+              ]}
+              onChange={(val) => {
+                const nextDomain = val as "YARN" | "GREY_FABRIC" | "DYED_FABRIC";
+                const nextShowColor =
+                  nextDomain === "DYED_FABRIC" ||
+                  (nextDomain === "YARN" &&
+                    (isInward || processName.toLowerCase().includes("dye")));
+                setYfForm({
+                  ...yfForm,
+                  stockDomain: nextDomain,
+                  items: cleanItemsForDomain(yfForm.items, nextDomain, nextShowColor),
+                });
+              }}
             />
           </Field>
           <Field>
@@ -164,7 +280,7 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
             />
           </Field>
           <Field>
-            <FieldLabel>From Store</FieldLabel>
+            <FieldLabel>{isInward ? "To Store (Receiving)" : "From Store"}</FieldLabel>
             <SmartSelect
               value={yfForm.locationId}
               emptyOptionLabel="Default Store"
@@ -181,6 +297,17 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
               }}
             />
           </Field>
+          {isInward && (
+            <Field>
+              <FieldLabel htmlFor="yf-party-dc">Party DC No</FieldLabel>
+              <Input
+                id="yf-party-dc"
+                value={yfForm.partyDcNo ?? ""}
+                onChange={(e) => setYfForm({ ...yfForm, partyDcNo: e.target.value })}
+                placeholder="Job worker challan no"
+              />
+            </Field>
+          )}
           <Field>
             <FieldLabel htmlFor="yf-vehicle">Vehicle No</FieldLabel>
             <Input
@@ -224,7 +351,7 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
         }
         footer={
           <>
-            <span>Total Bags / Rolls: <strong className="text-foreground font-semibold">{totalBags}</strong></span>
+            <span>Total {unitCountLabel}: <strong className="text-foreground font-semibold">{totalBags}</strong></span>
             <span>Total Net Weight: <strong className="text-foreground font-semibold">{totalKg.toFixed(3)} kg</strong></span>
           </>
         }
@@ -233,12 +360,12 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
           <thead>
             <tr className="border-b border-border bg-muted/25 text-left text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
               <th className="py-2 pl-3 pr-1.5 w-8 text-center">#</th>
-              <th className="py-2 px-1.5 min-w-[140px]">Yarn Count</th>
-              <th className="py-2 px-1.5 min-w-[150px]">Fabric</th>
-              <th className="py-2 px-1.5 min-w-[130px]">Color</th>
-              <th className="py-2 px-1.5 min-w-[100px]">Dia</th>
-              <th className="py-2 px-1.5 w-[108px]">Lot No</th>
-              <th className="py-2 px-1.5 w-[92px] text-right">Bags/Rolls</th>
+              {isYarn && <th className="py-2 px-1.5 min-w-[160px]">Yarn Count</th>}
+              {!isYarn && <th className="py-2 px-1.5 min-w-[160px]">Fabric</th>}
+              {showColor && <th className="py-2 px-1.5 min-w-[130px]">Color</th>}
+              {!isYarn && <th className="py-2 px-1.5 min-w-[100px]">Dia</th>}
+              <th className="py-2 px-1.5 w-[112px]">Lot No</th>
+              <th className="py-2 px-1.5 w-[96px] text-right">{unitCountLabel}</th>
               <th className="py-2 px-1.5 w-[116px] text-right">Net Wt (Kg) *</th>
               <th className="py-2 pl-1 pr-2.5 w-9"></th>
             </tr>
@@ -249,102 +376,110 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
                 <td className="py-2 pl-3 pr-1.5 text-center text-[11px] text-muted-foreground tabular-nums">
                   {idx + 1}
                 </td>
-                <td className="py-2 px-1.5">
-                  <SmartSelect
-                    compact
-                    value={item.yarnCountId}
-                    emptyOptionLabel="None"
-                    placeholder="Count..."
-                    options={yarnCounts.map((y) => ({ value: y.id, label: y.name }))}
-                    onChange={(val) => {
-                      const n = [...yfForm.items];
-                      n[idx] = { ...item, yarnCountId: Number(val) || 0 };
-                      setYfForm({ ...yfForm, items: n });
-                    }}
-                    quickAdd={{
-                      catalogType: "yarn_counts",
-                      placeholderLabel: "yarn count",
-                      onCreated: (c) => {
-                        setYarnCounts((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                {isYarn && (
+                  <td className="py-2 px-1.5">
+                    <SmartSelect
+                      compact
+                      value={item.yarnCountId}
+                      emptyOptionLabel="None"
+                      placeholder="Count..."
+                      options={yarnCounts.map((y) => ({ value: y.id, label: y.name }))}
+                      onChange={(val) => {
                         const n = [...yfForm.items];
-                        n[idx] = { ...item, yarnCountId: c.id };
+                        n[idx] = { ...item, yarnCountId: Number(val) || 0 };
                         setYfForm({ ...yfForm, items: n });
-                      },
-                    }}
-                  />
-                </td>
-                <td className="py-2 px-1.5">
-                  <SmartSelect
-                    compact
-                    value={item.fabricId}
-                    emptyOptionLabel="None"
-                    placeholder="Fabric..."
-                    options={yfOrderFabrics.map((f) => ({ value: f.id, label: f.name }))}
-                    onChange={(val) => {
-                      const n = [...yfForm.items];
-                      n[idx] = { ...item, fabricId: Number(val) || 0 };
-                      setYfForm({ ...yfForm, items: n });
-                    }}
-                    quickAdd={{
-                      catalogType: "fabrics",
-                      placeholderLabel: "fabric",
-                      onCreated: (c) => {
-                        setFabrics((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                      }}
+                      quickAdd={{
+                        catalogType: "yarn_counts",
+                        placeholderLabel: "yarn count",
+                        onCreated: (c) => {
+                          setYarnCounts((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                          const n = [...yfForm.items];
+                          n[idx] = { ...item, yarnCountId: c.id };
+                          setYfForm({ ...yfForm, items: n });
+                        },
+                      }}
+                    />
+                  </td>
+                )}
+                {!isYarn && (
+                  <td className="py-2 px-1.5">
+                    <SmartSelect
+                      compact
+                      value={item.fabricId}
+                      emptyOptionLabel="None"
+                      placeholder="Fabric..."
+                      options={yfOrderFabrics.map((f) => ({ value: f.id, label: f.name }))}
+                      onChange={(val) => {
                         const n = [...yfForm.items];
-                        n[idx] = { ...item, fabricId: c.id };
+                        n[idx] = { ...item, fabricId: Number(val) || 0 };
                         setYfForm({ ...yfForm, items: n });
-                      },
-                    }}
-                  />
-                </td>
-                <td className="py-2 px-1.5">
-                  <SmartSelect
-                    compact
-                    value={item.colorId}
-                    emptyOptionLabel="Grey / Raw"
-                    placeholder="Grey / Raw"
-                    options={colors.map((c) => ({ value: c.id, label: c.name }))}
-                    onChange={(val) => {
-                      const n = [...yfForm.items];
-                      n[idx] = { ...item, colorId: Number(val) || 0 };
-                      setYfForm({ ...yfForm, items: n });
-                    }}
-                    quickAdd={{
-                      catalogType: "colors",
-                      placeholderLabel: "color",
-                      onCreated: (c) => {
-                        setColors((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                      }}
+                      quickAdd={{
+                        catalogType: "fabrics",
+                        placeholderLabel: "fabric",
+                        onCreated: (c) => {
+                          setFabrics((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                          const n = [...yfForm.items];
+                          n[idx] = { ...item, fabricId: c.id };
+                          setYfForm({ ...yfForm, items: n });
+                        },
+                      }}
+                    />
+                  </td>
+                )}
+                {showColor && (
+                  <td className="py-2 px-1.5">
+                    <SmartSelect
+                      compact
+                      value={item.colorId}
+                      emptyOptionLabel="Grey / Raw"
+                      placeholder="Color..."
+                      options={colors.map((c) => ({ value: c.id, label: c.name }))}
+                      onChange={(val) => {
                         const n = [...yfForm.items];
-                        n[idx] = { ...item, colorId: c.id };
+                        n[idx] = { ...item, colorId: Number(val) || 0 };
                         setYfForm({ ...yfForm, items: n });
-                      },
-                    }}
-                  />
-                </td>
-                <td className="py-2 px-1.5">
-                  <SmartSelect
-                    compact
-                    value={item.diaId}
-                    emptyOptionLabel="None"
-                    placeholder="Dia..."
-                    options={dias.map((d) => ({ value: d.id, label: d.name }))}
-                    onChange={(val) => {
-                      const n = [...yfForm.items];
-                      n[idx] = { ...item, diaId: Number(val) || 0 };
-                      setYfForm({ ...yfForm, items: n });
-                    }}
-                    quickAdd={{
-                      catalogType: "diameters",
-                      placeholderLabel: "dia",
-                      onCreated: (c) => {
-                        setDias((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                      }}
+                      quickAdd={{
+                        catalogType: "colors",
+                        placeholderLabel: "color",
+                        onCreated: (c) => {
+                          setColors((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                          const n = [...yfForm.items];
+                          n[idx] = { ...item, colorId: c.id };
+                          setYfForm({ ...yfForm, items: n });
+                        },
+                      }}
+                    />
+                  </td>
+                )}
+                {!isYarn && (
+                  <td className="py-2 px-1.5">
+                    <SmartSelect
+                      compact
+                      value={item.diaId}
+                      emptyOptionLabel="None"
+                      placeholder="Dia..."
+                      options={dias.map((d) => ({ value: d.id, label: d.name }))}
+                      onChange={(val) => {
                         const n = [...yfForm.items];
-                        n[idx] = { ...item, diaId: c.id };
+                        n[idx] = { ...item, diaId: Number(val) || 0 };
                         setYfForm({ ...yfForm, items: n });
-                      },
-                    }}
-                  />
-                </td>
+                      }}
+                      quickAdd={{
+                        catalogType: "diameters",
+                        placeholderLabel: "dia",
+                        onCreated: (c) => {
+                          setDias((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                          const n = [...yfForm.items];
+                          n[idx] = { ...item, diaId: c.id };
+                          setYfForm({ ...yfForm, items: n });
+                        },
+                      }}
+                    />
+                  </td>
+                )}
                 <td className="py-2 px-1.5">
                   <Input
                     aria-label={`Lot No line ${idx + 1}`}
@@ -360,7 +495,7 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
                 </td>
                 <td className="py-2 px-1.5">
                   <Input
-                    aria-label={`Bags or Rolls line ${idx + 1}`}
+                    aria-label={`${unitCountLabel} line ${idx + 1}`}
                     type="number"
                     min={0}
                     value={item.bagsOrRolls}
@@ -417,7 +552,8 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
         summary={`${yfForm.items.length} ${yfForm.items.length === 1 ? "line" : "lines"} · ${totalKg.toFixed(3)} kg`}
       >
         <Button type="submit">
-          <Save data-icon="inline-start" /> Issue Yarn / Fabric DC
+          <Save data-icon="inline-start" />{" "}
+          {isInward ? "Receive Inward Yarn / Fabric DC" : "Issue Outward Yarn / Fabric DC"}
         </Button>
       </FormActionBar>
     </form>

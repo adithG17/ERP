@@ -170,7 +170,7 @@ export default function DeliveryChallansRegisterPage() {
                     {formatDate(dc.docDate)}
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">
-                    {formatErpLabel(dc.subType)}
+                    {dc.subType}
                   </TableCell>
                   <TableCell className="font-medium text-foreground">
                     {dc.partyOrLine}

@@ -7,9 +7,27 @@ import { handleApiError } from "@/core/http/apiResponse";
 import { jobWorkDcItems, jobWorkDcs } from "@/modules/04-yarn-fabric/schema";
 import { storeIssueItems, storeIssues } from "@/modules/05-procurement-stores/schema";
 import { pieceMovementItems, pieceMovements } from "@/modules/06-production-cmt/schema";
-import { shipments } from "@/modules/07-dispatch/schema";
+import { shipments, shipmentReturns, shipmentReturnItems } from "@/modules/07-dispatch/schema";
 import { parties, processes, productionLines } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
+import { formatErpLabel } from "@/lib/utils";
+
+const STORE_ISSUE_LABELS: Record<string, string> = {
+  STORE_ISSUE: "Store Issue (Outward)",
+  SUBCONTRACTOR_ISSUE: "Subcontractor Issue (Outward)",
+  STORE_RETURN: "Store Return (Inward)",
+  PURCHASE_RETURN: "Purchase Return (Outward)",
+  JOB_RETURN: "Job Work Return (Outward)",
+  OPENING: "Opening Stock",
+  ADJUSTMENT: "Stock Adjustment",
+};
+
+const PIECE_MOVEMENT_LABELS: Record<string, string> = {
+  PIECE_DELIVERY: "Garment Piece Delivery (Outward)",
+  BIT_DELIVERY: "Cut Panel Delivery (Outward)",
+  PIECE_RECEIPT: "Garment Piece Receipt (Inward)",
+  BIT_RECEIPT: "Cut Panel Receipt (Inward)",
+};
 
 const buyerAlias = alias(parties, "dc_buyer_parties");
 const orderBuyerAlias = alias(parties, "dc_order_buyer_parties");
@@ -18,13 +36,14 @@ export async function GET() {
   try {
     await requireAuth();
 
-    const [yfRows, yfItems, storeRows, storeItems, pcsRows, pcsItems, shipRows] =
+    const [yfRows, yfItems, storeRows, storeItems, pcsRows, pcsItems, shipRows, shipRetRows, shipRetItems] =
       await Promise.all([
         db
           .select({
             id: jobWorkDcs.id,
             docNo: jobWorkDcs.dcNo,
             docDate: jobWorkDcs.dcDate,
+            direction: jobWorkDcs.direction,
             stockDomain: jobWorkDcs.stockDomain,
             processName: processes.name,
             partyName: parties.name,
@@ -106,6 +125,23 @@ export async function GET() {
           .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
           .orderBy(desc(shipments.createdAt))
           .limit(100),
+        db
+          .select({
+            id: shipmentReturns.id,
+            docNo: shipmentReturns.returnNo,
+            docDate: shipmentReturns.returnDate,
+            orderNo: orders.orderNo,
+            styleNo: orders.styleNo,
+            buyerCode: orderBuyerAlias.code,
+            orderBuyerName: orderBuyerAlias.name,
+            reason: shipmentReturns.reason,
+          })
+          .from(shipmentReturns)
+          .leftJoin(orders, eq(shipmentReturns.orderId, orders.id))
+          .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
+          .orderBy(desc(shipmentReturns.createdAt))
+          .limit(100),
+        db.select().from(shipmentReturnItems),
       ]);
 
     const unified = [
@@ -113,13 +149,14 @@ export async function GET() {
         const totalKgs = yfItems
           .filter((i) => i.dcId === d.id)
           .reduce((s, i) => s + Number(i.netWeightKgs || 0), 0);
+        const dirLabel = d.direction === "INWARD" ? "Inward" : "Outward";
         return {
           key: `YF-${d.id}`,
           category: "YARN_FABRIC" as const,
           id: d.id,
           docNo: d.docNo,
           docDate: d.docDate,
-          subType: `${d.processName ?? "Job Work"} (${d.stockDomain})`,
+          subType: `${dirLabel} · ${d.processName ?? "Job Work"} (${formatErpLabel(d.stockDomain)})`,
           partyOrLine: d.partyName ?? "—",
           orderNo: d.orderNo ?? "General",
           styleNo: d.styleNo ?? null,
@@ -142,14 +179,14 @@ export async function GET() {
           id: r.id,
           docNo: r.docNo,
           docDate: r.docDate,
-          subType: `${r.issueType} (${r.stockDomain})`,
+          subType: `${STORE_ISSUE_LABELS[r.issueType] ?? formatErpLabel(r.issueType)} · ${formatErpLabel(r.stockDomain)}`,
           partyOrLine: r.partyName ?? "Internal Floor",
           orderNo: r.orderNo ?? "General",
           styleNo: r.styleNo ?? null,
           buyerCode: r.buyerCode ?? null,
           buyerName: r.buyerName ?? null,
           qtyDisplay: `${totalQty.toFixed(2)}`,
-          status: "POSTED",
+          status: r.issueType === "STORE_RETURN" ? "RECEIVED" : "POSTED",
           printHref: `/procurement/issues/${r.id}/print`,
           secondaryPrintHref: null,
           secondaryLabel: null,
@@ -164,14 +201,14 @@ export async function GET() {
           id: p.id,
           docNo: p.docNo,
           docDate: p.docDate,
-          subType: `${p.movementType} → ${p.toProcessName ?? "Dept"}`,
+          subType: `${PIECE_MOVEMENT_LABELS[p.movementType] ?? formatErpLabel(p.movementType)} · ${p.toProcessName ?? "Dept"}`,
           partyOrLine: p.isInside ? p.lineName ?? "In-House Floor" : p.partyName ?? "Job Worker",
           orderNo: p.orderNo ?? "—",
           styleNo: p.styleNo ?? null,
           buyerCode: p.buyerCode ?? null,
           buyerName: p.buyerName ?? null,
           qtyDisplay: `${pcs} Pcs`,
-          status: "POSTED",
+          status: p.movementType.endsWith("_RECEIPT") ? "RECEIVED" : "POSTED",
           printHref: `/production/pieces/${p.id}/print`,
           secondaryPrintHref: null,
           secondaryLabel: null,
@@ -183,7 +220,7 @@ export async function GET() {
         id: s.id,
         docNo: s.docNo,
         docDate: s.docDate,
-        subType: "BUYER_SHIPMENT_DC",
+        subType: "Buyer Dispatch (Outward)",
         partyOrLine: s.buyerName ?? "Buyer",
         orderNo: s.orderNo ?? "—",
         styleNo: s.styleNo ?? null,
@@ -195,6 +232,29 @@ export async function GET() {
         secondaryPrintHref: null,
         secondaryLabel: null,
       })),
+      ...shipRetRows.map((r) => {
+        const pcs = shipRetItems
+          .filter((i) => i.returnId === r.id)
+          .reduce((s, i) => s + Number(i.pcs || 0), 0);
+        return {
+          key: `SHPR-${r.id}`,
+          category: "SHIPMENT" as const,
+          id: r.id,
+          docNo: r.docNo,
+          docDate: r.docDate,
+          subType: "Buyer Return (Inward)",
+          partyOrLine: r.orderBuyerName ?? "Buyer",
+          orderNo: r.orderNo ?? "—",
+          styleNo: r.styleNo ?? null,
+          buyerCode: r.buyerCode ?? null,
+          buyerName: r.orderBuyerName ?? null,
+          qtyDisplay: `${pcs} Pcs`,
+          status: "RETURNED",
+          printHref: `/dispatch/shipments`,
+          secondaryPrintHref: null,
+          secondaryLabel: null,
+        };
+      }),
     ].sort((a, b) => b.docDate.localeCompare(a.docDate));
 
     return NextResponse.json({ dcs: unified });

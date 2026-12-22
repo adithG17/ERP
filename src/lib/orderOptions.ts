@@ -5,6 +5,7 @@ export interface OrderOptionItem {
   id: number;
   orderNo: string;
   styleNo?: string | null;
+  buyerId?: number | null;
   buyerCode?: string | null;
   buyerName?: string | null;
   deliveryDate?: string;

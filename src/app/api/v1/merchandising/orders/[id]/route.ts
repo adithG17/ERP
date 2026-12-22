@@ -5,8 +5,10 @@ import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
 import { recordAuditLog } from "@/core/audit";
 import { assertUpdatedRow } from "@/core/db/concurrency";
+import { resolveOrCreateMasterByName } from "@/core/db/resolveMaster";
 import { handleApiError } from "@/core/http/apiResponse";
 import { appSettings } from "@/modules/01-admin/schema";
+import { colorCombos } from "@/modules/02-masters/schema";
 import {
   orderAccessoryRequirements,
   orderAttachments,
@@ -140,7 +142,8 @@ const putOrderSchema = z.discriminatedUnion("section", [
     rows: z.array(
       z.object({
         countryId: z.number().int().optional().nullable(),
-        colorComboId: z.number().int(),
+        colorComboId: z.number().int().optional().default(0),
+        colorComboName: z.string().trim().optional().nullable(),
         sizeId: z.number().int(),
         orderQty: z.number().int().min(0),
         prodQty: z.number().int().min(0),
@@ -361,10 +364,19 @@ export async function PUT(
         }
         await tx.delete(orderQtyMatrix).where(eq(orderQtyMatrix.orderId, orderId));
         for (const r of body.rows) {
+          const resolvedColorComboId = await resolveOrCreateMasterByName(
+            tx,
+            colorCombos,
+            r.colorComboId,
+            r.colorComboName
+          );
+          if (!resolvedColorComboId) {
+            throw new Error("Color Combo is required for every matrix row");
+          }
           await tx.insert(orderQtyMatrix).values({
             orderId,
             countryId: r.countryId || null,
-            colorComboId: r.colorComboId,
+            colorComboId: resolvedColorComboId,
             sizeId: r.sizeId,
             orderQty: r.orderQty,
             prodQty: r.prodQty,

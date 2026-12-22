@@ -5,8 +5,9 @@ import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
 import { recordAuditLog } from "@/core/audit";
 import { generateDocumentNumber, getActiveFinancialYear } from "@/core/numbering";
+import { resolveOrCreateMasterByName } from "@/core/db/resolveMaster";
 import { handleApiError } from "@/core/http/apiResponse";
-import { orders, orderGarments, orderSizes, orderCountries } from "@/modules/03-merchandising/schema";
+import { orders, orderGarments, orderSizes, orderCountries, orderFabricConsumption } from "@/modules/03-merchandising/schema";
 import { currencies, merchandisers, parties, styles } from "@/modules/02-masters/schema";
 
 export async function GET(req: Request) {
@@ -24,37 +25,61 @@ export async function GET(req: Request) {
       );
     }
 
-    const rows = await db
-      .select({
-        id: orders.id,
-        orderNo: orders.orderNo,
-        buyerRefNo: orders.buyerRefNo,
-        styleNo: orders.styleNo,
-        orderDate: orders.orderDate,
-        deliveryDate: orders.deliveryDate,
-        buyerId: orders.buyerId,
-        buyerName: parties.name,
-        merchandiserName: merchandisers.name,
-        styleName: styles.name,
-        currencyCode: currencies.code,
-        currencySymbol: currencies.symbol,
-        saleRate: orders.saleRate,
-        totalOrderQty: orders.totalOrderQty,
-        totalProdQty: orders.totalProdQty,
-        status: orders.status,
-        budgetStatus: orders.budgetStatus,
-        version: orders.version,
-        createdAt: orders.createdAt,
-      })
-      .from(orders)
-      .leftJoin(parties, eq(orders.buyerId, parties.id))
-      .leftJoin(merchandisers, eq(orders.merchandiserId, merchandisers.id))
-      .leftJoin(styles, eq(orders.styleId, styles.id))
-      .leftJoin(currencies, eq(orders.currencyId, currencies.id))
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(desc(orders.createdAt));
+    const [rows, consRows] = await Promise.all([
+      db
+        .select({
+          id: orders.id,
+          orderNo: orders.orderNo,
+          buyerRefNo: orders.buyerRefNo,
+          styleNo: orders.styleNo,
+          orderDate: orders.orderDate,
+          deliveryDate: orders.deliveryDate,
+          buyerId: orders.buyerId,
+          buyerName: parties.name,
+          merchandiserName: merchandisers.name,
+          styleName: styles.name,
+          currencyCode: currencies.code,
+          currencySymbol: currencies.symbol,
+          saleRate: orders.saleRate,
+          totalOrderQty: orders.totalOrderQty,
+          totalProdQty: orders.totalProdQty,
+          status: orders.status,
+          budgetStatus: orders.budgetStatus,
+          version: orders.version,
+          createdAt: orders.createdAt,
+        })
+        .from(orders)
+        .leftJoin(parties, eq(orders.buyerId, parties.id))
+        .leftJoin(merchandisers, eq(orders.merchandiserId, merchandisers.id))
+        .leftJoin(styles, eq(orders.styleId, styles.id))
+        .leftJoin(currencies, eq(orders.currencyId, currencies.id))
+        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .orderBy(desc(orders.createdAt)),
+      db
+        .select({
+          orderId: orderFabricConsumption.orderId,
+          fabricId: orderFabricConsumption.fabricId,
+          pieceWeightGm: orderFabricConsumption.pieceWeightGm,
+        })
+        .from(orderFabricConsumption),
+    ]);
 
-    return NextResponse.json({ orders: rows });
+    const enriched = rows.map((o) => {
+      const orderCons = consRows.filter((c) => c.orderId === o.id);
+      const consumptionFabricIds = Array.from(new Set(orderCons.map((c) => c.fabricId)));
+      const basePcs = o.totalProdQty || o.totalOrderQty || 0;
+      const totalEstFabricKg = orderCons.reduce(
+        (s, c) => s + (Number(c.pieceWeightGm || 0) * basePcs) / 1000,
+        0
+      );
+      return {
+        ...o,
+        consumptionFabricIds,
+        totalEstFabricKg: Number(totalEstFabricKg.toFixed(2)),
+      };
+    });
+
+    return NextResponse.json({ orders: enriched });
   } catch (err) {
     return handleApiError(err);
   }
@@ -69,6 +94,7 @@ const createOrderSchema = z.object({
   buyerId: z.number().int(),
   merchandiserId: z.number().int().optional().nullable(),
   styleId: z.number().int().optional().nullable(),
+  styleDescription: z.string().trim().optional().nullable(),
   orderType: z.enum(["CONFIRMED", "PROJECTION", "REPEAT"]).default("CONFIRMED"),
   classification: z.enum(["EXPORT", "DOMESTIC"]).default("EXPORT"),
   deliveryTerms: z.string().trim().optional().nullable(),
@@ -104,6 +130,13 @@ export async function POST(req: Request) {
               docType: "ORDER",
             });
 
+      const resolvedStyleId = await resolveOrCreateMasterByName(
+        tx,
+        styles,
+        body.styleId,
+        body.styleDescription
+      );
+
       const [order] = await tx
         .insert(orders)
         .values({
@@ -116,7 +149,7 @@ export async function POST(req: Request) {
           deliveryDate: body.deliveryDate,
           buyerId: body.buyerId,
           merchandiserId: body.merchandiserId || null,
-          styleId: body.styleId || null,
+          styleId: resolvedStyleId,
           orderType: body.orderType,
           classification: body.classification,
           isExporter: body.classification === "EXPORT",

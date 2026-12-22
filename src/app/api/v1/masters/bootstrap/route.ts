@@ -36,6 +36,7 @@ export async function GET() {
       shifts,
       ports,
       debitReasons,
+      partyProcesses,
     ] = await Promise.all([
       db.select().from(m.parties).where(eq(m.parties.isActive, true)).orderBy(asc(m.parties.name)),
       db.select().from(m.merchandisers).where(eq(m.merchandisers.isActive, true)).orderBy(asc(m.merchandisers.name)),
@@ -64,10 +65,23 @@ export async function GET() {
       db.select().from(m.shifts).where(eq(m.shifts.isActive, true)).orderBy(asc(m.shifts.code)),
       db.select().from(m.ports).where(eq(m.ports.isActive, true)).orderBy(asc(m.ports.name)),
       db.select().from(m.debitReasons).where(eq(m.debitReasons.isActive, true)).orderBy(asc(m.debitReasons.name)),
+      db.select().from(m.partyProcesses),
     ]);
 
+    const partyProcessMap = new Map<number, number[]>();
+    for (const link of partyProcesses) {
+      const list = partyProcessMap.get(link.partyId) ?? [];
+      list.push(link.processId);
+      partyProcessMap.set(link.partyId, list);
+    }
+
+    const enrichedParties = parties.map((p) => ({
+      ...p,
+      processIds: partyProcessMap.get(p.id) ?? [],
+    }));
+
     return NextResponse.json({
-      parties,
+      parties: enrichedParties,
       merchandisers,
       countries,
       uoms,

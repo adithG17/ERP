@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/core/db";
-import { requirePermission } from "@/core/auth";
+import { requireAuth, requirePermission } from "@/core/auth";
 import { recordAuditLog } from "@/core/audit";
 import { handleApiError } from "@/core/http/apiResponse";
 import * as m from "@/modules/02-masters/schema";
@@ -66,10 +66,28 @@ export async function POST(
   context: { params: Promise<{ type: string }> }
 ) {
   try {
-    const user = await requirePermission("02-masters", "catalogs", "create");
+    const user = await requireAuth();
     const { type } = await context.params;
     const table = resolveCatalog(type);
-    const payload = await req.json();
+    const payload = (await req.json()) as Record<string, unknown>;
+
+    if (typeof payload.name === "string" && payload.name.trim()) {
+      const cleanName = payload.name.trim();
+      payload.name = cleanName;
+      // If a case-insensitive duplicate already exists, return it instead of failing
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const tableAny = table as any;
+      if (tableAny.name) {
+        const [existing] = await db
+          .select()
+          .from(tableAny)
+          .where(sql`lower(${tableAny.name}) = ${cleanName.toLowerCase()}`)
+          .limit(1);
+        if (existing) {
+          return NextResponse.json({ item: existing, existed: true }, { status: 200 });
+        }
+      }
+    }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const [created] = await db.insert(table as any).values(payload).returning();
@@ -85,7 +103,7 @@ export async function POST(
       summary: `Created ${type} record`,
     });
 
-    return NextResponse.json({ item: created }, { status: 201 });
+    return NextResponse.json({ item: created, existed: false }, { status: 201 });
   } catch (err) {
     return handleApiError(err);
   }

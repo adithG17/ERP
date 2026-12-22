@@ -24,3 +24,25 @@ export function formatDate(value: string | Date | null | undefined): string {
     year: "numeric",
   });
 }
+
+/**
+ * Removes confusing leading zeros in numeric entries (e.g. "05" -> "5", "00.5" -> "0.5")
+ * while keeping empty string "" and legitimate decimal values like "0.25".
+ */
+export function sanitizeNumericInput(raw: string, allowDecimal = true): string {
+  if (raw === "") return "";
+  let cleaned = allowDecimal
+    ? raw.replace(/[^0-9.]/g, "")
+    : raw.replace(/[^0-9]/g, "");
+  if (cleaned === "") return "";
+  if (allowDecimal) {
+    const firstDot = cleaned.indexOf(".");
+    if (firstDot !== -1) {
+      const intPart = cleaned.slice(0, firstDot).replace(/^0+(?=\d)/, "");
+      const decPart = cleaned.slice(firstDot + 1).replace(/\./g, "");
+      return `${intPart === "" ? "0" : intPart}.${decPart}`;
+    }
+  }
+  cleaned = cleaned.replace(/^0+(?=\d)/, "");
+  return cleaned;
+}

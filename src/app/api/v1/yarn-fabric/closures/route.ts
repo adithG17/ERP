@@ -110,6 +110,10 @@ export async function POST(req: Request) {
           .update(yarnFabricPrograms)
           .set({ status: "CLOSED", updatedAt: new Date(), updatedBy: user.id })
           .where(eq(yarnFabricPrograms.id, body.programId));
+        await tx
+          .update(jobWorkDcs)
+          .set({ status: "CLOSED", updatedAt: new Date(), updatedBy: user.id })
+          .where(eq(jobWorkDcs.programId, body.programId));
       }
       if (body.dcId) {
         await tx

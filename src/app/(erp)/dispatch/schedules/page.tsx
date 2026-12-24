@@ -112,7 +112,6 @@ export default function ShipmentSchedulesPage() {
           <Empty
             icon={<CalendarCheck />}
             title="No shipment schedules planned"
-            description="Plan ex-factory shipment dates, modes, and quantities for buyer orders."
             action={<NewEntryLink href="/dispatch/schedules/new" label="New Schedule" />}
           />
         ) : (

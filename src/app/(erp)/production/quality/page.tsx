@@ -157,7 +157,6 @@ export default function QualityAndPmsPage() {
             <Empty
               icon={<ShieldCheck />}
               title="No quality inspections logged"
-              description="Record inline, endline, or final AQL inspections."
               action={
                 <NewEntryLink
                   href="/production/quality/new?kind=QC"
@@ -233,7 +232,6 @@ export default function QualityAndPmsPage() {
             <Empty
               icon={<ShieldCheck />}
               title="No hourly line production logs"
-              description="Log hourly targets, output, and rework per stitching line."
               action={
                 <NewEntryLink
                   href="/production/quality/new?kind=HOURLY"

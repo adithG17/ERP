@@ -90,7 +90,6 @@ export default function SamplesRegisterPage() {
           <Empty
             icon={<FlaskConical />}
             title="No sample orders found"
-            description="Create a new sample order to track buyer development and fabric requirements."
             action={
               <Link
                 href="/merchandising/samples/new"

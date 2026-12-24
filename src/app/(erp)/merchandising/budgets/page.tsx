@@ -70,7 +70,6 @@ export default function BudgetsQueuePage() {
           <Empty
             icon={<Calculator />}
             title="No budgets saved yet"
-            description="Open any Buyer Order and complete the Costing & Budget tab."
           />
         </Card>
       ) : (

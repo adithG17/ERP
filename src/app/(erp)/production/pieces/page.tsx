@@ -143,7 +143,6 @@ export default function PieceMovementsPage() {
             <Empty
               icon={<Layers />}
               title="No piece movements recorded"
-              description="Issue or receive garment pieces to track WIP across floor lines and job-workers."
               action={<NewEntryLink href="/production/pieces/new" label="New Piece Entry" />}
             />
           ) : (
@@ -216,7 +215,6 @@ export default function PieceMovementsPage() {
             <Empty
               icon={<Layers />}
               title="WIP piece ledger is empty"
-              description="Balances appear automatically as cutting entries and piece movements are posted."
             />
           ) : (
             <Table>

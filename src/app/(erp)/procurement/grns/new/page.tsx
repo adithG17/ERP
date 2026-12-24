@@ -214,7 +214,7 @@ export default function GrnsPage() {
               <SmartSelect
                 value={form.poId}
                 emptyOptionLabel="None (Manual / Job-Work Receipt)"
-                placeholder="Select PO to auto-fill..."
+                placeholder="Select PO..."
                 options={pos.map((p) => ({
                   value: p.id,
                   label: p.poNo,

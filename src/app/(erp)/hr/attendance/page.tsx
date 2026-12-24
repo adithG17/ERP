@@ -86,7 +86,6 @@ export default function AttendancePage() {
           <Empty
             icon={<CalendarClock />}
             title="No attendance entries recorded"
-            description="Capture daily shift attendance, OT hours, and piece output."
             action={<NewEntryLink href="/hr/attendance/new" label="Record Attendance" />}
           />
         ) : (

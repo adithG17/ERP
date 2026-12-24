@@ -1659,11 +1659,11 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
               <div className="flex items-center justify-between mb-2">
                 <div>
                   <h3 className="text-xs font-semibold uppercase text-foreground/90">Yarn &amp; Fabric Budget</h3>
-                  <p className="text-[11px] text-muted-foreground">
-                    {consumptionFabrics.length > 0
-                      ? `Showing ${consumptionFabrics.length} fabric(s) used in this order's Fabric Consumption.`
-                      : "No fabrics added in Fabric Consumption tab yet — add fabrics there first."}
-                  </p>
+                  {consumptionFabrics.length === 0 && (
+                    <p className="text-[11px] text-warning-subtle-foreground">
+                      No fabrics in Fabric Consumption yet.
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"

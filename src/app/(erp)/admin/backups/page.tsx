@@ -109,7 +109,6 @@ export default function BackupsPage() {
           <Empty
             icon={<DatabaseBackup />}
             title="No manual snapshots recorded"
-            description="Click “Download Manual Backup” above to capture a JSON snapshot."
           />
         ) : (
           <Table>

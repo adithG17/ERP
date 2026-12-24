@@ -73,7 +73,6 @@ export default function ShipmentSchedulesPage() {
   return (
     <EntryPageShell
       title="New Shipment Schedule"
-      description="Plan ex-factory shipment dates, ports, and quantities for buyer orders."
       recordsHref="/dispatch/schedules"
       recordsLabel="Shipment Schedules"
       isDirty={isDirty}

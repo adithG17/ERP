@@ -146,7 +146,6 @@ export default function CuttingRecordsPage() {
             <Empty
               icon={<Scissors />}
               title="No cutting plans found"
-              description="Create a cutting plan to track planned piece weights and order quantities."
               action={
                 <NewEntryLink
                   href="/production/cutting/new?kind=PLAN"
@@ -203,7 +202,6 @@ export default function CuttingRecordsPage() {
             <Empty
               icon={<Scissors />}
               title="No cutting entries posted"
-              description="Post a cutting entry to deduct fabric stock and credit cut pieces to WIP."
               action={
                 <NewEntryLink
                   href="/production/cutting/new?kind=PRODUCTION"

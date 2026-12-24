@@ -87,7 +87,6 @@ export default function RequisitionsPage() {
           <Empty
             icon={<ClipboardList />}
             title="No requisitions created yet"
-            description="Create a material requisition to request yarn, fabric, or accessories."
             action={<NewEntryLink href="/procurement/requisitions/new" label="New Requisition" />}
           />
         ) : (

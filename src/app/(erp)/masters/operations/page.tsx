@@ -151,7 +151,6 @@ export default function OperationsMastersPage() {
   return (
     <CatalogManager
       title="Processes, Commercial & Operational Masters"
-      subtitle="Configure garment/textile processes, currencies, GST slabs, UOMs, production lines, and shifts."
       catalogs={catalogs}
     />
   );

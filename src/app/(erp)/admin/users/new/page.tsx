@@ -79,7 +79,6 @@ export default function NewUserPage() {
   return (
     <EntryPageShell
       title="Add Staff User"
-      description="Create a login account and assign an operational role."
       recordsHref="/admin/users"
       recordsLabel="Users"
       isDirty={isDirty}

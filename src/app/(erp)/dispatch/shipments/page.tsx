@@ -154,7 +154,6 @@ export default function ShipmentsPage() {
             <Empty
               icon={<Truck />}
               title="No shipments dispatched yet"
-              description="Issue a carton dispatch DC to deduct finished goods and print Legacy A4 docs."
               action={
                 <NewEntryLink
                   href="/dispatch/shipments/new?kind=DISPATCH"
@@ -223,7 +222,6 @@ export default function ShipmentsPage() {
             <Empty
               icon={<Truck />}
               title="No shipment returns recorded"
-              description="Record returned cartons to credit garments back to WIP."
             />
           ) : (
             <Table>

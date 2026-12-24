@@ -138,7 +138,6 @@ export default function PayrollPage() {
           <Empty
             icon={<Wallet />}
             title="No payroll runs generated yet"
-            description="Generate weekly worker wages, staff salaries, or bonus sheets."
             action={<NewEntryLink href="/hr/payroll/new" label="Generate Payroll" />}
           />
         ) : (

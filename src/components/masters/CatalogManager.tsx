@@ -42,11 +42,10 @@ export interface CatalogDef {
 
 interface CatalogManagerProps {
   title: string;
-  subtitle?: string;
   catalogs: CatalogDef[];
 }
 
-export function CatalogManager({ title, subtitle, catalogs }: CatalogManagerProps) {
+export function CatalogManager({ title, catalogs }: CatalogManagerProps) {
   const [activeKey, setActiveKey] = useState(catalogs[0].key);
   const [mode, setMode] = useState<"records" | "entry">("records");
   const [items, setItems] = useState<Record<string, unknown>[]>([]);
@@ -154,11 +153,6 @@ export function CatalogManager({ title, subtitle, catalogs }: CatalogManagerProp
     <div className="flex flex-col gap-5">
       <PageHeader
         title={mode === "entry" ? `Add ${activeDef.label}` : title}
-        description={
-          mode === "entry"
-            ? `Create a new ${activeDef.label.toLowerCase()} master record. Unsaved entries persist if you switch back to view records.`
-            : subtitle
-        }
         leading={
           mode === "entry" ? (
             <Button
@@ -222,7 +216,6 @@ export function CatalogManager({ title, subtitle, catalogs }: CatalogManagerProp
           <FormSection
             first
             title={`${activeDef.label} Details`}
-            description="Complete the required fields and save to add to Master Data."
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {activeDef.fields.map((f) => {
@@ -321,11 +314,6 @@ export function CatalogManager({ title, subtitle, catalogs }: CatalogManagerProp
               <Empty
                 icon={<BookOpen />}
                 title={`No ${activeDef.label.toLowerCase()} found`}
-                description={
-                  search
-                    ? "Try clearing the search filter."
-                    : "Click Add above to create the first entry."
-                }
                 action={
                   <Button size="sm" onClick={() => setMode("entry")}>
                     <Plus data-icon="inline-start" /> Add {activeDef.label}

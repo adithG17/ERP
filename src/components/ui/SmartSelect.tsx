@@ -221,6 +221,12 @@ export function SmartSelect({
     }
   }
 
+  const selectedFullText = selected
+    ? selected.sublabel
+      ? `${selected.label} • ${selected.sublabel}`
+      : selected.label
+    : undefined;
+
   return (
     <div className={cn("relative min-w-0", className)}>
       <button
@@ -234,6 +240,7 @@ export function SmartSelect({
         aria-label={ariaLabel}
         aria-invalid={ariaInvalid}
         disabled={disabled}
+        title={selectedFullText}
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={handleTriggerKeyDown}
         className={cn(
@@ -241,7 +248,7 @@ export function SmartSelect({
           compact ? "h-8 px-2 text-xs" : "h-9 px-3 text-sm"
         )}
       >
-        <span className="truncate flex-1">
+        <span className="truncate flex-1" title={selectedFullText}>
           {selected ? (
             <span className="font-medium text-foreground">
               {selected.label}
@@ -305,6 +312,7 @@ export function SmartSelect({
               <li
                 role="option"
                 aria-selected={!selected}
+                title={emptyOptionLabel}
                 onMouseDown={(e) => {
                   e.preventDefault();
                   pick(typeof value === "number" ? 0 : "");
@@ -318,12 +326,16 @@ export function SmartSelect({
             {filtered.map((opt, idx) => {
               const isSelected = String(opt.value) === String(value ?? "");
               const isActive = idx === activeIdx;
+              const optFullText = opt.sublabel
+                ? `${opt.label} — ${opt.sublabel}`
+                : opt.label;
               return (
                 <li
                   key={`${opt.value}-${idx}`}
                   data-opt-idx={idx}
                   role="option"
                   aria-selected={isSelected}
+                  title={optFullText}
                   onMouseDown={(e) => {
                     e.preventDefault();
                     pick(opt.value);

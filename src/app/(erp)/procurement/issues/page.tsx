@@ -89,7 +89,6 @@ export default function StoreIssuesPage() {
           <Empty
             icon={<Warehouse />}
             title="No store issues or returns posted"
-            description="Record an issue, return, or opening stock balance to update the store ledger."
             action={<NewEntryLink href="/procurement/issues/new" label="New Store Issue" />}
           />
         ) : (

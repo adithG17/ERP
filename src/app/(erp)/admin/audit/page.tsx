@@ -139,7 +139,6 @@ export default function AuditTrailPage() {
           <Empty
             icon={<History />}
             title="No audit entries found"
-            description="Try adjusting your search or action filter."
           />
         ) : (
           <Table>

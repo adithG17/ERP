@@ -78,7 +78,6 @@ export default function AttendancePage() {
   return (
     <EntryPageShell
       title="Record Daily Attendance"
-      description="Capture daily worker shift attendance, overtime hours, and piece output."
       recordsHref="/hr/attendance"
       recordsLabel="Attendance Log"
       isDirty={isDirty}

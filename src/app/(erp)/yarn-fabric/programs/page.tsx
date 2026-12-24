@@ -89,7 +89,6 @@ export default function ProgramsPage() {
           <Empty
             icon={<Layers />}
             title="No programs created yet"
-            description="Create a knitting or dyeing program to schedule yarn and fabric processing."
             action={<NewEntryLink href="/yarn-fabric/programs/new" label="New Program" />}
           />
         ) : (

@@ -119,7 +119,6 @@ export default function ProductionJobOrdersPage() {
           <Empty
             icon={<ClipboardList />}
             title="No production work orders found"
-            description="Assign a cutting or CMT work order to an in-house line or job worker."
             action={<NewEntryLink href="/production/job-orders/new" label="New Work Order" />}
           />
         ) : (

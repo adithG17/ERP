@@ -198,7 +198,6 @@ export default function OrdersListPage() {
           <Empty
             icon={<ClipboardList />}
             title="No buyer orders found"
-            description="Adjust your search or status filter, or create a new buyer order."
             action={
               <Link
                 href="/merchandising/orders/new"

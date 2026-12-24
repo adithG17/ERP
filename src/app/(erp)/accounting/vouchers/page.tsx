@@ -100,7 +100,6 @@ export default function VouchersPage() {
           <Empty
             icon={<Landmark />}
             title="No vouchers posted yet"
-            description="Record a cash/bank receipt or payment voucher against a party or open bill."
             action={
               <NewEntryLink
                 href="/accounting/vouchers/new?kind=VOUCHER"

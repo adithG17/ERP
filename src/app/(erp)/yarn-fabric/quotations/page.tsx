@@ -111,7 +111,6 @@ export default function RateQuotationsPage() {
           <Empty
             icon={<FileSpreadsheet />}
             title="No rate quotations found"
-            description="Create a new quotation to capture supplier or job-work rates."
             action={<NewEntryLink href="/yarn-fabric/quotations/new" label="New Quotation" />}
           />
         ) : (

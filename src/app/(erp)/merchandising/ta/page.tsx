@@ -110,7 +110,6 @@ export default function TimeAndActionPage() {
           <Empty
             icon={<CalendarClock />}
             title="No T&A milestones found"
-            description="Add milestones inside any Buyer Order under the Time & Action tab."
           />
         ) : (
           <Table>

@@ -92,7 +92,6 @@ export default function JobWorkDcsPage() {
           <Empty
             icon={<Truck />}
             title="No job-work DCs issued yet"
-            description="Issue a yarn or fabric job-work DC to print A4 / Form JJ challans."
             action={<NewEntryLink href="/yarn-fabric/dcs/new" label="New Job-Work DC" />}
           />
         ) : (

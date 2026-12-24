@@ -169,7 +169,6 @@ export default function TextileCatalogsPage() {
   return (
     <CatalogManager
       title="Textile, Garment & Accessory Catalogs"
-      subtitle="Single source of truth for fabrics, yarns, colors, sizes, styles, accessories, merchandisers, and countries."
       catalogs={catalogs}
     />
   );

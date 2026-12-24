@@ -119,14 +119,13 @@ function PartyEntryInner() {
   return (
     <EntryPageShell
       title={form.id ? `Edit Party: ${form.name}` : "New Party"}
-      description="Configure party roles, contact information, and tax details. Drafts stay saved while browsing records."
       recordsHref="/masters/parties"
       recordsLabel="Parties"
       isDirty={isDirty}
       onDiscardDraft={clearDraft}
     >
       <form onSubmit={saveParty} className="flex flex-col gap-6">
-        <FormSection first title="Party Roles" description="Select all business roles this party performs.">
+        <FormSection first title="Party Roles">
           <fieldset className="flex flex-wrap gap-x-6 gap-y-2.5">
             <legend className="sr-only">Party roles</legend>
             {[

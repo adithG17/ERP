@@ -130,7 +130,6 @@ export default function PurchaseOrdersPage() {
           <Empty
             icon={<ShoppingCart />}
             title="No purchase orders found"
-            description="Create a new purchase order for yarn, fabric, accessories, or consumables."
             action={<NewEntryLink href="/procurement/pos/new" label="New Purchase Order" />}
           />
         ) : (

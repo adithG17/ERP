@@ -90,7 +90,6 @@ export default function JobWorkClosuresPage() {
           <Empty
             icon={<ClipboardList />}
             title="No closures recorded yet"
-            description="Record a job closure to reconcile issued vs received weights and process loss."
             action={<NewEntryLink href="/yarn-fabric/closures/new" label="New Job Closure" />}
           />
         ) : (

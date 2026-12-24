@@ -91,6 +91,7 @@ export function MasterSuggestionInput({
         aria-controls={open && suggestions.length > 0 ? listId : undefined}
         aria-autocomplete="list"
         placeholder={placeholder}
+        title={value || undefined}
         onFocus={() => {
           updateRect();
           setOpen(true);
@@ -138,30 +139,34 @@ export function MasterSuggestionInput({
           }}
           className="z-[110] max-h-48 overflow-auto rounded-lg border border-border bg-popover py-1 text-popover-foreground shadow-xl text-sm"
         >
-          {suggestions.map((opt, idx) => (
-            <li
-              key={opt.id}
-              data-idx={idx}
-              role="option"
-              aria-selected={idx === activeIdx}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                pickOption(opt);
-              }}
-              onMouseEnter={() => setActiveIdx(idx)}
-              className={cn(
-                "cursor-pointer px-3 py-1.5 text-xs transition-colors",
-                idx === activeIdx
-                  ? "bg-accent text-accent-foreground font-medium"
-                  : "text-popover-foreground hover:bg-accent/60"
-              )}
-            >
-              {opt.name}
-              {opt.code ? (
-                <span className="ml-1.5 text-[11px] text-muted-foreground">({opt.code})</span>
-              ) : null}
-            </li>
-          ))}
+          {suggestions.map((opt, idx) => {
+            const fullText = opt.code ? `${opt.name} (${opt.code})` : opt.name;
+            return (
+              <li
+                key={opt.id}
+                data-idx={idx}
+                role="option"
+                aria-selected={idx === activeIdx}
+                title={fullText}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pickOption(opt);
+                }}
+                onMouseEnter={() => setActiveIdx(idx)}
+                className={cn(
+                  "cursor-pointer px-3 py-1.5 text-xs transition-colors",
+                  idx === activeIdx
+                    ? "bg-accent text-accent-foreground font-medium"
+                    : "text-popover-foreground hover:bg-accent/60"
+                )}
+              >
+                {opt.name}
+                {opt.code ? (
+                  <span className="ml-1.5 text-[11px] text-muted-foreground">({opt.code})</span>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

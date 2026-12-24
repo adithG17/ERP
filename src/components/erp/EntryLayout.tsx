@@ -40,7 +40,7 @@ export function EntryPageShell({
           <Link
             href={recordsHref}
             aria-label={`Back to ${recordsLabel}`}
-            title={`Back to ${recordsLabel} (unsaved draft is preserved)`}
+            title={`Back to ${recordsLabel}`}
             className={cn(buttonVariants({ variant: "outline", size: "icon-sm" }), "mt-0.5 shrink-0")}
           >
             <ArrowLeft />
@@ -76,7 +76,6 @@ export function EntryPageShell({
             target="_blank"
             rel="noopener noreferrer"
             className={buttonVariants({ variant: "outline", size: "sm" })}
-            title={`Open ${recordsLabel} in a new tab without leaving this form`}
           >
             <ExternalLink data-icon="inline-start" />
             View {recordsLabel}

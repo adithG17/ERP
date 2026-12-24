@@ -1,27 +1,36 @@
 import Link from "next/link";
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import {
   ClipboardList,
   FlaskConical,
-  Calculator,
+  ShoppingCart,
   CalendarClock,
   Plus,
   ArrowRight,
-  CheckCircle2,
-  AlertTriangle,
   Scissors,
   Truck,
   Receipt,
   Users,
+  ShieldCheck,
+  Layers,
 } from "lucide-react";
 import { db } from "@/core/db";
 import {
-  orderBudgets,
   orders,
   orderTaTasks,
   sampleOrders,
 } from "@/modules/03-merchandising/schema";
-import { pieceLedger } from "@/modules/06-production-cmt/schema";
+import {
+  jobWorkDcItems,
+  jobWorkDcs,
+  yarnFabricPrograms,
+} from "@/modules/04-yarn-fabric/schema";
+import { purchaseOrders } from "@/modules/05-procurement-stores/schema";
+import {
+  cuttingEntryPcs,
+  pieceLedger,
+  qualityInspections,
+} from "@/modules/06-production-cmt/schema";
 import { shipments } from "@/modules/07-dispatch/schema";
 import { bills } from "@/modules/08-billing/schema";
 import { employees } from "@/modules/10-hr-payroll/schema";
@@ -40,20 +49,43 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty } from "@/components/ui/empty";
 
 export const dynamic = "force-dynamic";
+
+const STATUS_BAR_META = [
+  { key: "DRAFT", label: "Draft", bar: "bg-muted-foreground/45" },
+  { key: "CONFIRMED", label: "Confirmed", bar: "bg-info" },
+  { key: "IN_PRODUCTION", label: "In Production", bar: "bg-warning" },
+  { key: "CLOSED", label: "Closed", bar: "bg-success" },
+  { key: "CANCELLED", label: "Cancelled", bar: "bg-destructive" },
+] as const;
+
+function getDaysUntil(dateStr: string): number {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const target = new Date(`${dateStr}T00:00:00`);
+  return Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+}
 
 export default async function DashboardPage() {
   const [orderStats] = await db
     .select({
       totalOrders: sql<number>`count(*)::int`,
       totalOrderQty: sql<number>`coalesce(sum(${orders.totalOrderQty}), 0)::int`,
-      totalProdQty: sql<number>`coalesce(sum(${orders.totalProdQty}), 0)::int`,
     })
     .from(orders)
     .where(ne(orders.status, "ARCHIVED"));
+
+  const statusRows = await db
+    .select({
+      status: orders.status,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(orders)
+    .where(ne(orders.status, "ARCHIVED"))
+    .groupBy(orders.status);
 
   const [sampleStats] = await db
     .select({
@@ -61,18 +93,18 @@ export default async function DashboardPage() {
     })
     .from(sampleOrders);
 
-  const [budgetStats] = await db
+  const [poStats] = await db
     .select({
-      pendingApprovals: sql<number>`count(*) filter (where ${orderBudgets.status} = 'SUBMITTED')::int`,
-      approvedCount: sql<number>`count(*) filter (where ${orderBudgets.status} = 'APPROVED')::int`,
+      openPos: sql<number>`count(*)::int`,
+      openPoValue: sql<string>`coalesce(sum(${purchaseOrders.netAmount}), 0)::text`,
     })
-    .from(orderBudgets)
-    .innerJoin(orders, eq(orderBudgets.orderId, orders.id))
-    .where(ne(orders.status, "ARCHIVED"));
+    .from(purchaseOrders)
+    .where(notInArray(purchaseOrders.status, ["CLOSED", "CANCELLED", "REJECTED"]));
 
   const [taStats] = await db
     .select({
       pendingTasks: sql<number>`count(*) filter (where ${orderTaTasks.status} in ('PENDING', 'IN_PROGRESS', 'DELAYED'))::int`,
+      delayedTasks: sql<number>`count(*) filter (where ${orderTaTasks.status} = 'DELAYED')::int`,
     })
     .from(orderTaTasks)
     .innerJoin(orders, eq(orderTaTasks.orderId, orders.id))
@@ -104,6 +136,41 @@ export default async function DashboardPage() {
     })
     .from(employees);
 
+  const [programStats] = await db
+    .select({
+      openPrograms: sql<number>`count(*)::int`,
+    })
+    .from(yarnFabricPrograms)
+    .where(inArray(yarnFabricPrograms.status, ["OPEN", "ISSUED", "PARTIAL"]));
+
+  const [openDcStats] = await db
+    .select({
+      openDcs: sql<number>`count(distinct ${jobWorkDcs.id})::int`,
+      outwardKgs: sql<string>`coalesce(sum(${jobWorkDcItems.netWeightKgs}), 0)::text`,
+    })
+    .from(jobWorkDcs)
+    .leftJoin(jobWorkDcItems, eq(jobWorkDcItems.dcId, jobWorkDcs.id))
+    .where(
+      and(
+        eq(jobWorkDcs.direction, "OUTWARD"),
+        inArray(jobWorkDcs.status, ["ISSUED", "PARTIAL_REC"])
+      )
+    );
+
+  const [qcStats] = await db
+    .select({
+      totalChecked: sql<number>`coalesce(sum(${qualityInspections.checkedQty}), 0)::int`,
+      totalPassed: sql<number>`coalesce(sum(${qualityInspections.passedQty}), 0)::int`,
+      flaggedCount: sql<number>`count(*) filter (where ${qualityInspections.result} in ('HOLD', 'FAIL'))::int`,
+    })
+    .from(qualityInspections);
+
+  const [cutStats] = await db
+    .select({
+      totalCutPcs: sql<number>`coalesce(sum(${cuttingEntryPcs.cutQty}), 0)::int`,
+    })
+    .from(cuttingEntryPcs);
+
   const recentOrders = await db
     .select({
       id: orders.id,
@@ -112,7 +179,6 @@ export default async function DashboardPage() {
       deliveryDate: orders.deliveryDate,
       totalOrderQty: orders.totalOrderQty,
       status: orders.status,
-      budgetStatus: orders.budgetStatus,
       buyerCode: parties.code,
       buyerName: parties.name,
     })
@@ -122,31 +188,43 @@ export default async function DashboardPage() {
     .orderBy(desc(orders.createdAt))
     .limit(6);
 
-  const pendingBudgets = await db
+  const upcomingDeliveries = await db
     .select({
-      id: orderBudgets.id,
-      orderId: orders.id,
+      id: orders.id,
       orderNo: orders.orderNo,
       styleNo: orders.styleNo,
+      deliveryDate: orders.deliveryDate,
+      totalOrderQty: orders.totalOrderQty,
+      status: orders.status,
       buyerCode: parties.code,
       buyerName: parties.name,
-      totalSalesValue: orderBudgets.totalSalesValue,
-      totalBudgetCost: orderBudgets.totalBudgetCost,
-      estimatedProfit: orderBudgets.estimatedProfit,
     })
-    .from(orderBudgets)
-    .innerJoin(orders, eq(orderBudgets.orderId, orders.id))
+    .from(orders)
     .leftJoin(parties, eq(orders.buyerId, parties.id))
-    .where(and(eq(orderBudgets.status, "SUBMITTED"), ne(orders.status, "ARCHIVED")))
+    .where(notInArray(orders.status, ["CLOSED", "CANCELLED", "ARCHIVED"]))
+    .orderBy(asc(orders.deliveryDate))
     .limit(5);
 
   const outstandingNum = Number(billStats?.outstandingAmt ?? 0);
+  const openPoValueNum = Number(poStats?.openPoValue ?? 0);
+  const outwardKgsNum = Number(openDcStats?.outwardKgs ?? 0);
+  const totalOrdersCount = orderStats?.totalOrders ?? 0;
+  const totalCheckedPcs = qcStats?.totalChecked ?? 0;
+  const passRatePct =
+    totalCheckedPcs > 0
+      ? Math.round(((qcStats?.totalPassed ?? 0) / totalCheckedPcs) * 1000) / 10
+      : null;
+
+  const statusCountMap = new Map<string, number>();
+  for (const row of statusRows) {
+    statusCountMap.set(row.status, row.count);
+  }
 
   const metrics = [
     {
       label: "Buyer Orders",
-      raw: orderStats?.totalOrders ?? 0,
-      value: String(orderStats?.totalOrders ?? 0),
+      raw: totalOrdersCount,
+      value: String(totalOrdersCount),
       sub: `${formatNumber(orderStats?.totalOrderQty ?? 0, 0)} pcs ordered`,
       icon: ClipboardList,
       href: "/merchandising/orders",
@@ -160,21 +238,24 @@ export default async function DashboardPage() {
       href: "/merchandising/samples",
     },
     {
-      label: "Budget Approvals",
-      raw: budgetStats?.pendingApprovals ?? 0,
-      value: String(budgetStats?.pendingApprovals ?? 0),
-      sub: `${budgetStats?.approvedCount ?? 0} approved`,
-      icon: Calculator,
-      href: "/merchandising/budgets",
-      attention: (budgetStats?.pendingApprovals ?? 0) > 0,
+      label: "Open POs",
+      raw: poStats?.openPos ?? 0,
+      value: String(poStats?.openPos ?? 0),
+      sub: `₹${formatNumber(openPoValueNum, 0)} value`,
+      icon: ShoppingCart,
+      href: "/procurement/pos",
     },
     {
       label: "Open T&A Tasks",
       raw: taStats?.pendingTasks ?? 0,
       value: String(taStats?.pendingTasks ?? 0),
-      sub: "Milestones to track",
+      sub:
+        (taStats?.delayedTasks ?? 0) > 0
+          ? `${taStats?.delayedTasks} delayed`
+          : "Milestones to track",
       icon: CalendarClock,
       href: "/merchandising/ta",
+      attention: (taStats?.delayedTasks ?? 0) > 0,
     },
     {
       label: "Floor WIP Pcs",
@@ -250,7 +331,7 @@ export default async function DashboardPage() {
               className="group flex flex-col justify-between gap-2 bg-card p-3.5 sm:p-4 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <div className="flex items-start justify-between gap-2 min-h-[1.25rem]">
-                <span className="text-xs font-medium text-muted-foreground leading-tight flex items-center gap-1.5">
+                <span className="min-w-0 text-xs font-medium text-muted-foreground leading-tight flex items-center gap-1.5">
                   <span className="truncate">{m.label}</span>
                   {m.attention && (
                     <span
@@ -279,7 +360,7 @@ export default async function DashboardPage() {
         })}
       </section>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
         {/* Recent Orders Table */}
         <TableContainer className="xl:col-span-2">
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
@@ -295,7 +376,6 @@ export default async function DashboardPage() {
             <Empty
               icon={<ClipboardList />}
               title="No buyer orders yet"
-              description="Add a buyer in Master Data and create your first order to begin tracking."
               action={
                 <Link
                   href="/merchandising/orders/new"
@@ -380,52 +460,185 @@ export default async function DashboardPage() {
           )}
         </TableContainer>
 
-        {/* Budget Approval Queue */}
+        {/* Upcoming Deliveries */}
         <Card className="overflow-hidden">
-          <CardHeader className="flex-row items-center justify-between py-3 px-4">
+          <CardHeader className="flex-row items-center justify-between py-3 px-4 border-b border-border">
             <CardTitle className="flex items-center gap-2">
-              Budget Approvals
-              {pendingBudgets.length > 0 && (
-                <Badge variant="warning">{pendingBudgets.length}</Badge>
-              )}
+              Upcoming Deliveries
             </CardTitle>
             <Link
-              href="/merchandising/budgets"
+              href="/merchandising/orders"
               className="text-xs font-medium text-link hover:underline"
             >
-              Queue
+              Orders
             </Link>
           </CardHeader>
-          {pendingBudgets.length === 0 ? (
+          {upcomingDeliveries.length === 0 ? (
             <Empty
-              icon={<CheckCircle2 className="text-success" />}
-              title="All caught up"
-              description="No submitted budgets are waiting for approval."
+              icon={<Truck className="text-muted-foreground" />}
+              title="No upcoming deliveries"
               className="py-8"
             />
           ) : (
             <div className="divide-y divide-border">
-              {pendingBudgets.map((b) => (
-                <Link
-                  key={b.id}
-                  href={`/merchandising/orders/${b.orderId}?tab=budget`}
-                  className="flex flex-col gap-1 px-4 py-3 transition-colors hover:bg-muted/40"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-link truncate">
-                      {formatOrderDisplay(b)}
-                    </span>
-                    <Badge variant="warning">
-                      <AlertTriangle className="size-3" /> Pending
-                    </Badge>
-                  </div>
-                  <div className="text-xs text-muted-foreground tabular-nums">
-                    {b.orderNo} · Est. Profit ₹{formatNumber(b.estimatedProfit)}
-                  </div>
-                </Link>
-              ))}
+              {upcomingDeliveries.map((o) => {
+                const days = getDaysUntil(o.deliveryDate);
+                const badgeVariant =
+                  days < 0 ? "destructive" : days <= 7 ? "warning" : "secondary";
+                const badgeText =
+                  days < 0
+                    ? `${Math.abs(days)}d overdue`
+                    : days === 0
+                      ? "Due today"
+                      : `${days}d left`;
+                return (
+                  <Link
+                    key={o.id}
+                    href={`/merchandising/orders/${o.id}`}
+                    className="flex flex-col gap-1 px-4 py-3 transition-colors hover:bg-muted/40"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-link truncate">
+                        {formatOrderDisplay(o)}
+                      </span>
+                      <Badge variant={badgeVariant} className="tabular-nums shrink-0">
+                        {badgeText}
+                      </Badge>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                      <span className="truncate">{formatDate(o.deliveryDate)}</span>
+                      <span className="shrink-0">{formatNumber(o.totalOrderQty, 0)} pcs</span>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           )}
+        </Card>
+      </div>
+
+      {/* Operational Breakdown Row */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        {/* Order Status Breakdown */}
+        <Card>
+          <CardHeader className="flex-row items-center justify-between py-3 px-4 border-b border-border">
+            <CardTitle className="flex items-center gap-2">
+              Order Status Mix
+            </CardTitle>
+            <Link
+              href="/merchandising/orders"
+              className="text-xs font-medium text-link hover:underline"
+            >
+              View all
+            </Link>
+          </CardHeader>
+          <CardContent className="p-4 flex flex-col gap-2.5">
+            {STATUS_BAR_META.map((s) => {
+              const count = statusCountMap.get(s.key) ?? 0;
+              const pct = totalOrdersCount > 0 ? (count / totalOrdersCount) * 100 : 0;
+              return (
+                <div key={s.key} className="flex items-center gap-3 text-xs">
+                  <span className="w-24 shrink-0 text-muted-foreground">{s.label}</span>
+                  <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
+                    <div
+                      className={cn("h-full rounded-full transition-all", s.bar)}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  <span className="w-8 shrink-0 text-right font-semibold tabular-nums text-foreground">
+                    {count}
+                  </span>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+
+        {/* Yarn & Fabric Job Work */}
+        <Card>
+          <CardHeader className="flex-row items-center justify-between py-3 px-4 border-b border-border">
+            <CardTitle className="flex items-center gap-2">
+              <Layers className="size-4 text-muted-foreground" />
+              Yarn &amp; Fabric Job Work
+            </CardTitle>
+            <Link
+              href="/yarn-fabric/programs"
+              className="text-xs font-medium text-link hover:underline"
+            >
+              Programs
+            </Link>
+          </CardHeader>
+          <CardContent className="p-4 grid grid-cols-2 gap-4">
+            <Link
+              href="/yarn-fabric/programs"
+              className="flex flex-col gap-1 hover:opacity-80 transition-opacity"
+            >
+              <span className="text-xs text-muted-foreground">Open Programs</span>
+              <span className="text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+                {programStats?.openPrograms ?? 0}
+              </span>
+            </Link>
+            <Link
+              href="/yarn-fabric/dcs"
+              className="flex flex-col gap-1 hover:opacity-80 transition-opacity"
+            >
+              <span className="text-xs text-muted-foreground">Outward DCs</span>
+              <span className="text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+                {openDcStats?.openDcs ?? 0}
+              </span>
+              <span className="text-[11px] text-muted-foreground tabular-nums">
+                {formatNumber(outwardKgsNum, 1)} kg out
+              </span>
+            </Link>
+          </CardContent>
+        </Card>
+
+        {/* Cutting & Quality */}
+        <Card>
+          <CardHeader className="flex-row items-center justify-between py-3 px-4 border-b border-border">
+            <CardTitle className="flex items-center gap-2">
+              <ShieldCheck className="size-4 text-muted-foreground" />
+              Cutting &amp; Quality
+            </CardTitle>
+            <Link
+              href="/production/quality"
+              className="text-xs font-medium text-link hover:underline"
+            >
+              QC Logs
+            </Link>
+          </CardHeader>
+          <CardContent className="p-4 grid grid-cols-2 gap-4">
+            <Link
+              href="/production/cutting"
+              className="flex flex-col gap-1 hover:opacity-80 transition-opacity"
+            >
+              <span className="text-xs text-muted-foreground">Total Cut Pcs</span>
+              <span className="text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+                {formatNumber(cutStats?.totalCutPcs ?? 0, 0)}
+              </span>
+            </Link>
+            <Link
+              href="/production/quality"
+              className="flex flex-col gap-1 hover:opacity-80 transition-opacity"
+            >
+              <span className="text-xs text-muted-foreground">QC Pass Rate</span>
+              <span className="text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+                {passRatePct !== null ? `${passRatePct}%` : "—"}
+              </span>
+              <span
+                className={cn(
+                  "text-[11px] tabular-nums",
+                  (qcStats?.flaggedCount ?? 0) > 0
+                    ? "text-warning-subtle-foreground"
+                    : "text-muted-foreground"
+                )}
+              >
+                {(qcStats?.flaggedCount ?? 0) > 0
+                  ? `${qcStats?.flaggedCount} hold / fail`
+                  : `${formatNumber(totalCheckedPcs, 0)} pcs checked`}
+              </span>
+            </Link>
+          </CardContent>
         </Card>
       </div>
     </div>

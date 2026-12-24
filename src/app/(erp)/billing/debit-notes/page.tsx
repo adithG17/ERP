@@ -91,7 +91,6 @@ export default function DebitNotesPage() {
           <Empty
             icon={<ClipboardList />}
             title="No debit notes raised yet"
-            description="Issue a debit note for shortages, damage, shade variation, or rate differences."
             action={<NewEntryLink href="/billing/debit-notes/new" label="New Debit Note" />}
           />
         ) : (

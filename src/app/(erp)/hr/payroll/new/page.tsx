@@ -49,7 +49,6 @@ export default function PayrollPage() {
   return (
     <EntryPageShell
       title="Generate Payroll / Wage Sheet"
-      description="Run weekly worker wages, monthly staff salary, or bonus calculations."
       recordsHref="/hr/payroll"
       recordsLabel="Payroll Runs"
       isDirty={isDirty}

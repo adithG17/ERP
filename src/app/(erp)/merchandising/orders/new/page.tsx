@@ -61,26 +61,48 @@ export default function NewOrderPage() {
   );
 
   useEffect(() => {
+    try {
+      const migrationKey = "erp_draft_clean:/merchandising/orders/new:v2";
+      if (!window.sessionStorage.getItem(migrationKey)) {
+        const rawDraft = window.sessionStorage.getItem("erp_draft:/merchandising/orders/new");
+        if (rawDraft) {
+          const parsed = JSON.parse(rawDraft) as Partial<typeof INITIAL_ORDER_FORM>;
+          const hasUserInputs = Boolean(
+            parsed.orderNo ||
+              parsed.buyerRefNo ||
+              parsed.styleNo ||
+              parsed.deliveryDate ||
+              parsed.styleDescription ||
+              parsed.saleRate ||
+              parsed.prodExcessPct ||
+              parsed.remarks ||
+              parsed.merchandiserId
+          );
+          if (!hasUserInputs) {
+            clearDraft();
+          }
+        }
+        window.sessionStorage.setItem(migrationKey, "1");
+      }
+    } catch {
+      // ignore storage access errors
+    }
+  }, [clearDraft]);
+
+  useEffect(() => {
     fetch("/api/v1/masters/bootstrap")
       .then((r) => r.json())
       .then((d: BootstrapData) => {
         setLookups(d);
-        const buyers = d.parties.filter((p) => p.isBuyer);
-        const usd = d.currencies.find((c) => c.code === "USD") ?? d.currencies[0];
-        setForm((prev) => {
-          if (prev.buyerId !== 0 && prev.currencyId !== 0) return prev;
-          return {
-            ...prev,
-            buyerId: prev.buyerId || (buyers[0]?.id ?? 0),
-            currencyId: prev.currencyId || (usd?.id ?? 0),
-            conversionRate: prev.currencyId ? prev.conversionRate : (usd?.exchangeRate ?? "1"),
-          };
-        });
       });
-  }, [setForm]);
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!form.buyerId) {
+      toast.error("Please select a Buyer.");
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch("/api/v1/merchandising/orders", {
@@ -131,7 +153,6 @@ export default function NewOrderPage() {
   return (
     <EntryPageShell
       title="New Buyer Order"
-      description="Create the order header, then configure size matrix, fabric consumption, and costing."
       recordsHref="/merchandising/orders"
       recordsLabel="Buyer Orders"
       isDirty={isDirty}
@@ -154,7 +175,6 @@ export default function NewOrderPage() {
         <FormSection
           first
           title="Order Identity"
-          description="Reference numbers, buyer, style, and merchandising assignment."
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <Field>
@@ -239,7 +259,6 @@ export default function NewOrderPage() {
 
         <FormSection
           title="Schedule & Commercial Terms"
-          description="Order dates, classification, currency, sale rate, and excess allowance."
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <Field>
@@ -280,7 +299,7 @@ export default function NewOrderPage() {
               <SmartSelect
                 id="order-currency"
                 value={form.currencyId}
-                allowEmpty={false}
+                placeholder="Select Currency..."
                 options={lookups.currencies.map((c) => ({
                   value: c.id,
                   label: `${c.code} (${c.symbol})`,

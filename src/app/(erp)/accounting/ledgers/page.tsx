@@ -168,7 +168,6 @@ export default function PartyLedgersAndTaxPage() {
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Party Ledgers, Ageing & GST/TDS Statements"
-        description="Read-only accounting statements derived from posted bills and vouchers."
         actions={
           <Button size="sm" onClick={exportExcel}>
             <Download data-icon="inline-start" /> Export Excel (.xlsx)
@@ -229,7 +228,6 @@ export default function PartyLedgersAndTaxPage() {
                 <Empty
                   icon={<BookOpen />}
                   title="No party balances found"
-                  description="Adjust your search filter or post bills and vouchers to populate party ledgers."
                 />
               ) : (
                 <Table>
@@ -269,7 +267,6 @@ export default function PartyLedgersAndTaxPage() {
                 <Empty
                   icon={<BookOpen />}
                   title="No overdue or unpaid bills"
-                  description="Passed bills with an outstanding balance will appear here."
                 />
               ) : (
                 <Table>
@@ -306,7 +303,6 @@ export default function PartyLedgersAndTaxPage() {
                 <Empty
                   icon={<BookOpen />}
                   title="No tax entries found"
-                  description="Passed bills with GST or TDS components will appear here."
                 />
               ) : (
                 <Table>
@@ -349,7 +345,6 @@ export default function PartyLedgersAndTaxPage() {
                 <Empty
                   icon={<BookOpen />}
                   title="No ledger transactions found"
-                  description="Posted bills and vouchers automatically record entries here."
                 />
               ) : (
                 <Table>

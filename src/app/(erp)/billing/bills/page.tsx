@@ -123,7 +123,6 @@ export default function BillsPage() {
           <Empty
             icon={<Receipt />}
             title="No bills or invoices found"
-            description="Create a purchase, job-work, or sales bill with automated GST/TDS."
             action={<NewEntryLink href="/billing/bills/new" label="New Bill / Invoice" />}
           />
         ) : (

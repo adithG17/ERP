@@ -94,7 +94,6 @@ export default function NewEmployeePage() {
   return (
     <EntryPageShell
       title="Register Employee / Worker"
-      description="Create a worker or staff profile for attendance, production lines, and payroll."
       recordsHref="/hr/employees"
       recordsLabel="Employees"
       isDirty={isDirty}

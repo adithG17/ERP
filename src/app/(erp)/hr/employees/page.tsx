@@ -90,7 +90,6 @@ export default function EmployeesPage() {
           <Empty
             icon={<Users />}
             title="No employees registered"
-            description="Add workers and staff to start recording daily attendance and payroll runs."
             action={
               <Link href="/hr/employees/new" className={buttonVariants({ size: "sm" })}>
                 Register Employee

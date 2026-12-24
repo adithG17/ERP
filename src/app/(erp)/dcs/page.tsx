@@ -85,7 +85,6 @@ export default function DeliveryChallansRegisterPage() {
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Delivery Challans"
-        description="Unified register across Yarn & Fabric, Stores, Garment Pieces, and Buyer Shipments."
         actions={
           <NewEntryLink
             href="/dcs/new"
@@ -139,7 +138,6 @@ export default function DeliveryChallansRegisterPage() {
           <Empty
             icon={<Truck />}
             title="No delivery challans found"
-            description="Adjust your search or category filter, or issue a new delivery challan."
             action={
               <Link href="/dcs/new" className={buttonVariants({ size: "sm" })}>
                 Issue Delivery Challan

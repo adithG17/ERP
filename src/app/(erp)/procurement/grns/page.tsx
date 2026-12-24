@@ -92,7 +92,6 @@ export default function GrnsPage() {
           <Empty
             icon={<PackageCheck />}
             title="No GRNs posted yet"
-            description="Record an inbound GRN to credit received stock to the ledger."
             action={<NewEntryLink href="/procurement/grns/new" label="New GRN" />}
           />
         ) : (

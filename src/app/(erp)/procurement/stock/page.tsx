@@ -205,7 +205,6 @@ export default function StockLedgerPage() {
             <Empty
               icon={<Warehouse />}
               title="No non-zero stock balances"
-              description="Post a GRN or Opening Stock entry to populate balances."
             />
           ) : (
             <Table>
@@ -246,7 +245,6 @@ export default function StockLedgerPage() {
           <Empty
             icon={<Warehouse />}
             title="No stock ledger entries yet"
-            description="Every GRN, DC, and issue transaction will be recorded here."
           />
         ) : (
           <Table>

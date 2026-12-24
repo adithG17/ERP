@@ -146,7 +146,6 @@ function SampleEntryInner() {
   return (
     <EntryPageShell
       title={form.id ? `Edit ${form.sampleNo}` : "New Sample Order"}
-      description="Enter sample details and required development fabrics."
       recordsHref="/merchandising/samples"
       recordsLabel="Sample Orders"
       isDirty={isDirty}

@@ -26,12 +26,7 @@ export function LegacyPrintShell({
           <ArrowLeft data-icon="inline-start" />
           {backLabel}
         </Link>
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-muted-foreground hidden sm:inline">
-            Legacy Standard A4 Laser Format
-          </span>
-          <PrintButton />
-        </div>
+        <PrintButton />
       </div>
 
       <div className="print-paper rounded-sm border border-border p-6 sm:p-8 shadow-xs font-sans text-[11px] leading-snug overflow-x-auto">

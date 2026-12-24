@@ -115,7 +115,6 @@ export default function PartiesMasterPage() {
           <Empty
             icon={<Users />}
             title="No parties found"
-            description="Adjust the role filter or search query, or add a new party."
             action={
               <Link href="/masters/parties/new" className={buttonVariants({ size: "sm" })}>
                 Add Party

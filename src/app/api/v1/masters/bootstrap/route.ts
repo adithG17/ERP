@@ -4,10 +4,12 @@ import { db } from "@/core/db";
 import { requireAuth } from "@/core/auth";
 import { handleApiError } from "@/core/http/apiResponse";
 import * as m from "@/modules/02-masters/schema";
+import { ensureSystemPartyRoles } from "@/modules/02-masters/partyRolesService";
 
 export async function GET() {
   try {
     await requireAuth();
+    const allPartyRoles = await ensureSystemPartyRoles();
     const [
       parties,
       merchandisers,
@@ -37,6 +39,7 @@ export async function GET() {
       ports,
       debitReasons,
       partyProcesses,
+      partyRoleAssignments,
     ] = await Promise.all([
       db.select().from(m.parties).where(eq(m.parties.isActive, true)).orderBy(asc(m.parties.name)),
       db.select().from(m.merchandisers).where(eq(m.merchandisers.isActive, true)).orderBy(asc(m.merchandisers.name)),
@@ -66,6 +69,7 @@ export async function GET() {
       db.select().from(m.ports).where(eq(m.ports.isActive, true)).orderBy(asc(m.ports.name)),
       db.select().from(m.debitReasons).where(eq(m.debitReasons.isActive, true)).orderBy(asc(m.debitReasons.name)),
       db.select().from(m.partyProcesses),
+      db.select().from(m.partyRoleAssignments),
     ]);
 
     const partyProcessMap = new Map<number, number[]>();
@@ -75,13 +79,30 @@ export async function GET() {
       partyProcessMap.set(link.partyId, list);
     }
 
-    const enrichedParties = parties.map((p) => ({
-      ...p,
-      processIds: partyProcessMap.get(p.id) ?? [],
-    }));
+    const roleById = new Map(allPartyRoles.map((r) => [r.id, r]));
+    const partyRoleMap = new Map<number, number[]>();
+    for (const link of partyRoleAssignments) {
+      const list = partyRoleMap.get(link.partyId) ?? [];
+      list.push(link.roleId);
+      partyRoleMap.set(link.partyId, list);
+    }
+
+    const enrichedParties = parties.map((p) => {
+      const roleIds = partyRoleMap.get(p.id) ?? [];
+      const roleCodes = roleIds
+        .map((rid) => roleById.get(rid)?.code)
+        .filter((c): c is string => Boolean(c));
+      return {
+        ...p,
+        processIds: partyProcessMap.get(p.id) ?? [],
+        roleIds,
+        roleCodes,
+      };
+    });
 
     return NextResponse.json({
       parties: enrichedParties,
+      partyRoles: allPartyRoles.filter((r) => r.isActive),
       merchandisers,
       countries,
       uoms,

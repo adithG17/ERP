@@ -25,6 +25,7 @@ import {
   fabrics,
   garmentTypes,
   locations,
+  partyRoles,
   portions,
   processGroups,
   processes,
@@ -371,6 +372,16 @@ async function main() {
     { unitId: unit.id, code: "SBI-CA", name: "State Bank of India - Current A/C", accountNo: "30001234567", ifscCode: "SBIN0000931", branch: "Tirupur Main", isCashAccount: false, openingBalance: "500000" },
   ]) {
     await db.insert(bankAccounts).values(bank).onConflictDoNothing();
+  }
+
+  for (const pr of [
+    { code: "BUYER", name: "Buyer", description: "Customer / garment export or domestic buyer", isSystem: true },
+    { code: "YARN_FAB_SUPPLIER", name: "Yarn / Fabric Supplier", description: "Mill, yarn dealer, or fabric supplier", isSystem: true },
+    { code: "ACC_SUPPLIER", name: "Accessory Supplier", description: "Trims, labels, packing, and store item supplier", isSystem: true },
+    { code: "JOB_WORKER", name: "Job Worker", description: "Knitting, dyeing, compacting, printing, embroidery, or CMT contractor", isSystem: true },
+    { code: "TRANSPORTER", name: "Transporter", description: "Roadways, carrier, or logistics provider", isSystem: true },
+  ]) {
+    await db.insert(partyRoles).values(pr).onConflictDoNothing();
   }
 
   console.log("Seed completed successfully! Default login: admin / admin123");

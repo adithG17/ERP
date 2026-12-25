@@ -7,6 +7,8 @@ export interface PartyLookup {
   isJobWorker?: boolean;
   isTransporter?: boolean;
   processIds?: number[];
+  roleIds?: number[];
+  roleCodes?: string[];
 }
 
 export interface ProcessLookup {

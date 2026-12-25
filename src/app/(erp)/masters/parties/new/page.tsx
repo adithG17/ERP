@@ -37,6 +37,14 @@ interface PartyFormState {
   paymentTerms: string | null;
   isActive: boolean;
   processIds: number[];
+  roleIds: number[];
+}
+
+interface PartyRoleOption {
+  id: number;
+  code: string;
+  name: string;
+  isSystem: boolean;
 }
 
 const INITIAL_PARTY: PartyFormState = {
@@ -60,6 +68,7 @@ const INITIAL_PARTY: PartyFormState = {
   paymentTerms: "",
   isActive: true,
   processIds: [],
+  roleIds: [],
 };
 
 function PartyEntryInner() {
@@ -68,6 +77,7 @@ function PartyEntryInner() {
   const editId = searchParams.get("id");
   const toast = useToast();
   const [processes, setProcesses] = useState<{ id: number; name: string; category: string }[]>([]);
+  const [partyRoles, setPartyRoles] = useState<PartyRoleOption[]>([]);
   const [saving, setSaving] = useState(false);
 
   const draftKey = editId ? `/masters/parties/new?id=${editId}` : "/masters/parties/new";
@@ -84,10 +94,11 @@ function PartyEntryInner() {
         : Promise.resolve(null),
     ]).then(([boot, pData]) => {
       if (boot?.processes) setProcesses(boot.processes);
+      if (boot?.partyRoles) setPartyRoles(boot.partyRoles);
       if (editId && pData?.parties) {
         const found = pData.parties.find((p: { id: number }) => String(p.id) === editId);
         if (found) {
-          setForm((prev) => (prev.id === found.id ? prev : found));
+          setForm((prev) => (prev.id === found.id ? prev : { ...INITIAL_PARTY, ...found }));
         }
       }
     });
@@ -128,31 +139,86 @@ function PartyEntryInner() {
         <FormSection first title="Party Roles">
           <fieldset className="flex flex-wrap gap-x-6 gap-y-2.5">
             <legend className="sr-only">Party roles</legend>
-            {[
-              { key: "isBuyer", label: "Buyer" },
-              { key: "isYarnFabSupplier", label: "Yarn / Fabric Supplier" },
-              { key: "isAccSupplier", label: "Accessory Supplier" },
-              { key: "isJobWorker", label: "Job Worker (Knit/Dye/CMT)" },
-              { key: "isTransporter", label: "Transporter / Roadways" },
-            ].map((flag) => {
-              const id = `party-flag-${flag.key}`;
-              return (
-                <label
-                  key={flag.key}
-                  htmlFor={id}
-                  className="flex items-center gap-2 text-sm text-foreground cursor-pointer"
-                >
-                  <Checkbox
-                    id={id}
-                    checked={Boolean(form[flag.key as keyof PartyFormState])}
-                    onChange={(e) =>
-                      setForm({ ...form, [flag.key]: e.target.checked })
-                    }
-                  />
-                  {flag.label}
-                </label>
-              );
-            })}
+            {partyRoles.length > 0
+              ? partyRoles.map((role) => {
+                  const id = `party-role-${role.id}`;
+                  const checked = (form.roleIds ?? []).includes(role.id) || (
+                    role.code === "BUYER" && form.isBuyer
+                  ) || (
+                    role.code === "YARN_FAB_SUPPLIER" && form.isYarnFabSupplier
+                  ) || (
+                    role.code === "ACC_SUPPLIER" && form.isAccSupplier
+                  ) || (
+                    role.code === "JOB_WORKER" && form.isJobWorker
+                  ) || (
+                    role.code === "TRANSPORTER" && form.isTransporter
+                  );
+                  return (
+                    <label
+                      key={role.id}
+                      htmlFor={id}
+                      className="flex items-center gap-2 text-sm text-foreground cursor-pointer"
+                    >
+                      <Checkbox
+                        id={id}
+                        checked={Boolean(checked)}
+                        onChange={(e) => {
+                          const baseIds = new Set(form.roleIds ?? []);
+                          for (const pr of partyRoles) {
+                            if (
+                              (pr.code === "BUYER" && form.isBuyer) ||
+                              (pr.code === "YARN_FAB_SUPPLIER" && form.isYarnFabSupplier) ||
+                              (pr.code === "ACC_SUPPLIER" && form.isAccSupplier) ||
+                              (pr.code === "JOB_WORKER" && form.isJobWorker) ||
+                              (pr.code === "TRANSPORTER" && form.isTransporter)
+                            ) {
+                              baseIds.add(pr.id);
+                            }
+                          }
+                          if (e.target.checked) baseIds.add(role.id);
+                          else baseIds.delete(role.id);
+                          const nextIds = [...baseIds];
+                          const flagPatch: Partial<PartyFormState> = {};
+                          if (role.code === "BUYER") flagPatch.isBuyer = e.target.checked;
+                          if (role.code === "YARN_FAB_SUPPLIER")
+                            flagPatch.isYarnFabSupplier = e.target.checked;
+                          if (role.code === "ACC_SUPPLIER")
+                            flagPatch.isAccSupplier = e.target.checked;
+                          if (role.code === "JOB_WORKER") flagPatch.isJobWorker = e.target.checked;
+                          if (role.code === "TRANSPORTER")
+                            flagPatch.isTransporter = e.target.checked;
+                          setForm({ ...form, ...flagPatch, roleIds: nextIds });
+                        }}
+                      />
+                      {role.name}
+                    </label>
+                  );
+                })
+              : [
+                  { key: "isBuyer", label: "Buyer" },
+                  { key: "isYarnFabSupplier", label: "Yarn / Fabric Supplier" },
+                  { key: "isAccSupplier", label: "Accessory Supplier" },
+                  { key: "isJobWorker", label: "Job Worker (Knit/Dye/CMT)" },
+                  { key: "isTransporter", label: "Transporter / Roadways" },
+                ].map((flag) => {
+                  const id = `party-flag-${flag.key}`;
+                  return (
+                    <label
+                      key={flag.key}
+                      htmlFor={id}
+                      className="flex items-center gap-2 text-sm text-foreground cursor-pointer"
+                    >
+                      <Checkbox
+                        id={id}
+                        checked={Boolean(form[flag.key as keyof PartyFormState])}
+                        onChange={(e) =>
+                          setForm({ ...form, [flag.key]: e.target.checked })
+                        }
+                      />
+                      {flag.label}
+                    </label>
+                  );
+                })}
           </fieldset>
 
           {form.isJobWorker && processes.length > 0 && (

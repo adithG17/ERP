@@ -105,6 +105,30 @@ export const partyProcesses = pgTable(
   (t) => [primaryKey({ columns: [t.partyId, t.processId] })]
 );
 
+export const partyRoles = pgTable("party_roles", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull().unique(),
+  description: text("description"),
+  isSystem: boolean("is_system").default(false).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const partyRoleAssignments = pgTable(
+  "party_role_assignments",
+  {
+    partyId: integer("party_id")
+      .notNull()
+      .references(() => parties.id, { onDelete: "cascade" }),
+    roleId: integer("role_id")
+      .notNull()
+      .references(() => partyRoles.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.partyId, t.roleId] })]
+);
+
 export const merchandisers = pgTable("merchandisers", {
   id: serial("id").primaryKey(),
   code: text("code"),

@@ -27,10 +27,15 @@ const PIECE_MOVEMENT_LABELS: Record<string, string> = {
   BIT_DELIVERY: "Cut Panel Delivery (Outward)",
   PIECE_RECEIPT: "Garment Piece Receipt (Inward)",
   BIT_RECEIPT: "Cut Panel Receipt (Inward)",
+  INTER_PROCESS_TRANSFER: "Inter-Process Transfer",
 };
 
 const buyerAlias = alias(parties, "dc_buyer_parties");
 const orderBuyerAlias = alias(parties, "dc_order_buyer_parties");
+const yfFromPartyAlias = alias(parties, "dc_yf_from_party");
+const yfFromProcessAlias = alias(processes, "dc_yf_from_process");
+const pcsFromPartyAlias = alias(parties, "dc_pcs_from_party");
+const pcsFromProcessAlias = alias(processes, "dc_pcs_from_process");
 
 export async function GET() {
   try {
@@ -45,6 +50,8 @@ export async function GET() {
             docDate: jobWorkDcs.dcDate,
             direction: jobWorkDcs.direction,
             stockDomain: jobWorkDcs.stockDomain,
+            fromProcessName: yfFromProcessAlias.name,
+            fromPartyName: yfFromPartyAlias.name,
             processName: processes.name,
             partyName: parties.name,
             orderNo: orders.orderNo,
@@ -54,6 +61,8 @@ export async function GET() {
             status: jobWorkDcs.status,
           })
           .from(jobWorkDcs)
+          .leftJoin(yfFromProcessAlias, eq(jobWorkDcs.fromProcessId, yfFromProcessAlias.id))
+          .leftJoin(yfFromPartyAlias, eq(jobWorkDcs.fromPartyId, yfFromPartyAlias.id))
           .leftJoin(processes, eq(jobWorkDcs.processId, processes.id))
           .leftJoin(parties, eq(jobWorkDcs.partyId, parties.id))
           .leftJoin(orders, eq(jobWorkDcs.orderId, orders.id))
@@ -88,8 +97,10 @@ export async function GET() {
             docDate: pieceMovements.docDate,
             movementType: pieceMovements.movementType,
             isInside: pieceMovements.isInside,
+            fromPartyName: pcsFromPartyAlias.name,
             partyName: parties.name,
             lineName: productionLines.name,
+            fromProcessName: pcsFromProcessAlias.name,
             toProcessName: processes.name,
             orderNo: orders.orderNo,
             styleNo: orders.styleNo,
@@ -97,8 +108,10 @@ export async function GET() {
             buyerName: orderBuyerAlias.name,
           })
           .from(pieceMovements)
+          .leftJoin(pcsFromPartyAlias, eq(pieceMovements.fromPartyId, pcsFromPartyAlias.id))
           .leftJoin(parties, eq(pieceMovements.partyId, parties.id))
           .leftJoin(productionLines, eq(pieceMovements.productionLineId, productionLines.id))
+          .leftJoin(pcsFromProcessAlias, eq(pieceMovements.fromProcessId, pcsFromProcessAlias.id))
           .leftJoin(processes, eq(pieceMovements.toProcessId, processes.id))
           .leftJoin(orders, eq(pieceMovements.orderId, orders.id))
           .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
@@ -149,15 +162,22 @@ export async function GET() {
         const totalKgs = yfItems
           .filter((i) => i.dcId === d.id)
           .reduce((s, i) => s + Number(i.netWeightKgs || 0), 0);
-        const dirLabel = d.direction === "INWARD" ? "Inward" : "Outward";
+        const isInter = d.direction === "INTER_PROCESS";
+        const dirLabel = isInter ? "Inter-Process" : d.direction === "INWARD" ? "Inward" : "Outward";
+        const procText = isInter
+          ? `${d.fromProcessName ?? "Stage 1"} → ${d.processName ?? "Stage 2"}`
+          : (d.processName ?? "Job Work");
+        const partyText = isInter
+          ? `${d.fromPartyName ?? "Party 1"} → ${d.partyName ?? "Party 2"}`
+          : (d.partyName ?? "—");
         return {
           key: `YF-${d.id}`,
           category: "YARN_FABRIC" as const,
           id: d.id,
           docNo: d.docNo,
           docDate: d.docDate,
-          subType: `${dirLabel} · ${d.processName ?? "Job Work"} (${formatErpLabel(d.stockDomain)})`,
-          partyOrLine: d.partyName ?? "—",
+          subType: `${dirLabel} · ${procText} (${formatErpLabel(d.stockDomain)})`,
+          partyOrLine: partyText,
           orderNo: d.orderNo ?? "General",
           styleNo: d.styleNo ?? null,
           buyerCode: d.buyerCode ?? null,
@@ -195,14 +215,21 @@ export async function GET() {
       ...pcsRows.map((p) => {
         const items = pcsItems.filter((i) => i.movementId === p.id);
         const pcs = items.reduce((s, i) => s + i.goodQty + i.mistakeQty, 0);
+        const isInter = p.movementType === "INTER_PROCESS_TRANSFER";
         return {
           key: `PCS-${p.id}`,
           category: "GARMENT_PIECES" as const,
           id: p.id,
           docNo: p.docNo,
           docDate: p.docDate,
-          subType: `${PIECE_MOVEMENT_LABELS[p.movementType] ?? formatErpLabel(p.movementType)} · ${p.toProcessName ?? "Dept"}`,
-          partyOrLine: p.isInside ? p.lineName ?? "In-House Floor" : p.partyName ?? "Job Worker",
+          subType: isInter
+            ? `Inter-Process · ${p.fromProcessName ?? "Stage 1"} → ${p.toProcessName ?? "Stage 2"}`
+            : `${PIECE_MOVEMENT_LABELS[p.movementType] ?? formatErpLabel(p.movementType)} · ${p.toProcessName ?? "Dept"}`,
+          partyOrLine: isInter
+            ? `${p.fromPartyName ?? "Contractor A"} → ${p.partyName ?? "Contractor B"}`
+            : p.isInside
+              ? p.lineName ?? "In-House Floor"
+              : p.partyName ?? "Job Worker",
           orderNo: p.orderNo ?? "—",
           styleNo: p.styleNo ?? null,
           buyerCode: p.buyerCode ?? null,

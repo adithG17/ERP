@@ -179,8 +179,9 @@ export const pieceMovements = pgTable("piece_movements", {
     .references(() => financialYears.id),
   docNo: text("doc_no").notNull().unique(),
   docDate: date("doc_date").notNull(),
-  movementType: text("movement_type").notNull(), // PIECE_DELIVERY | PIECE_RECEIPT | BIT_DELIVERY | BIT_RECEIPT
+  movementType: text("movement_type").notNull(), // PIECE_DELIVERY | PIECE_RECEIPT | BIT_DELIVERY | BIT_RECEIPT | INTER_PROCESS_TRANSFER
   isInside: boolean("is_inside").default(true).notNull(),
+  fromPartyId: integer("from_party_id").references(() => parties.id),
   partyId: integer("party_id").references(() => parties.id),
   productionLineId: integer("production_line_id").references(() => productionLines.id),
   shiftId: integer("shift_id").references(() => shifts.id),
@@ -235,6 +236,7 @@ export const pieceLedger = pgTable("piece_ledger", {
     .references(() => orders.id),
   garmentTypeId: integer("garment_type_id").references(() => garmentTypes.id),
   processId: integer("process_id").references(() => processes.id),
+  partyId: integer("party_id").references(() => parties.id),
   colorComboId: integer("color_combo_id").references(() => colorCombos.id),
   portionId: integer("portion_id").references(() => portions.id),
   sizeId: integer("size_id").references(() => sizes.id),

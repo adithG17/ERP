@@ -18,6 +18,7 @@ export interface PieceDcState {
   docDate: string;
   movementType: string;
   isInside: boolean;
+  fromPartyId: number;
   partyId: number;
   productionLineId: number;
   shiftId: number;
@@ -62,9 +63,10 @@ export function PieceDcForm({ lookups, pcsForm, setPcsForm, onSubmit }: Props) {
   } = lookups;
 
   const isReceipt = pcsForm.movementType.endsWith("_RECEIPT");
+  const isInterProcess = pcsForm.movementType === "INTER_PROCESS_TRANSFER";
   const isBit = pcsForm.movementType.startsWith("BIT_");
   const showMistakeQty = isReceipt;
-  const showRatePerPc = !pcsForm.isInside;
+  const showRatePerPc = !pcsForm.isInside || isInterProcess;
 
   const totalGood = pcsForm.items.reduce((sum, i) => sum + Number(i.goodQty || 0), 0);
   const totalMistake = pcsForm.items.reduce((sum, i) => sum + Number(i.mistakeQty || 0), 0);
@@ -83,15 +85,19 @@ export function PieceDcForm({ lookups, pcsForm, setPcsForm, onSubmit }: Props) {
                 { value: "BIT_DELIVERY", label: "Cut Panel / Bit Delivery (Outward)" },
                 { value: "PIECE_RECEIPT", label: "Garment Piece Receipt (Inward)" },
                 { value: "BIT_RECEIPT", label: "Cut Panel / Bit Receipt (Inward)" },
+                { value: "INTER_PROCESS_TRANSFER", label: "Inter-Process Transfer (Party A → Party B)" },
               ]}
               onChange={(val) => {
                 const nextType = String(val);
                 const nextIsReceipt = nextType.endsWith("_RECEIPT");
+                const nextIsInter = nextType === "INTER_PROCESS_TRANSFER";
                 setPcsForm({
                   ...pcsForm,
                   movementType: nextType,
+                  isInside: nextIsInter ? false : pcsForm.isInside,
+                  fromPartyId: nextIsInter ? pcsForm.fromPartyId : 0,
                   fromProcessId: nextIsReceipt ? 0 : pcsForm.fromProcessId,
-                  partyDcNo: nextIsReceipt ? pcsForm.partyDcNo : "",
+                  partyDcNo: nextIsReceipt || nextIsInter ? pcsForm.partyDcNo : "",
                   items: pcsForm.items.map((item) => ({
                     ...item,
                     mistakeQty: nextIsReceipt ? item.mistakeQty : "",
@@ -122,16 +128,32 @@ export function PieceDcForm({ lookups, pcsForm, setPcsForm, onSubmit }: Props) {
           </Field>
           {!isReceipt && (
             <Field>
-              <FieldLabel>From Process</FieldLabel>
+              <FieldLabel>{isInterProcess ? "From Process *" : "From Process"}</FieldLabel>
               <SmartSelect
                 value={pcsForm.fromProcessId}
-                emptyOptionLabel="None"
-                placeholder="Optional (e.g. Cutting)"
+                allowEmpty={!isInterProcess}
+                emptyOptionLabel={isInterProcess ? undefined : "None"}
+                placeholder={isInterProcess ? "Select From Process..." : "Optional (e.g. Cutting)"}
                 options={filterProcessesByCategory(processes, "GARMENT_CMT").map((p) => ({
                   value: p.id,
                   label: p.name,
                 }))}
                 onChange={(val) => setPcsForm({ ...pcsForm, fromProcessId: Number(val) || 0 })}
+              />
+            </Field>
+          )}
+          {isInterProcess && (
+            <Field>
+              <FieldLabel>From Contractor *</FieldLabel>
+              <SmartSelect
+                value={pcsForm.fromPartyId}
+                allowEmpty={false}
+                placeholder="Select Dispatching Party..."
+                options={filterPartiesByRole(parties, "JOB_WORKER", pcsForm.fromProcessId).map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                }))}
+                onChange={(val) => setPcsForm({ ...pcsForm, fromPartyId: Number(val) || 0 })}
               />
             </Field>
           )}
@@ -170,34 +192,36 @@ export function PieceDcForm({ lookups, pcsForm, setPcsForm, onSubmit }: Props) {
               }}
             />
           </Field>
-          <Field>
-            <FieldLabel>Execution Mode</FieldLabel>
-            <SmartSelect
-              value={pcsForm.isInside ? "IN" : "OUT"}
-              allowEmpty={false}
-              options={[
-                { value: "IN", label: "In-House Production Line" },
-                { value: "OUT", label: "Outside CMT / Print Party" },
-              ]}
-              onChange={(val) => {
-                const nextInside = val === "IN";
-                setPcsForm({
-                  ...pcsForm,
-                  isInside: nextInside,
-                  partyId: nextInside ? 0 : pcsForm.partyId,
-                  vehicleNo: nextInside ? "" : pcsForm.vehicleNo,
-                  partyDcNo: nextInside ? "" : pcsForm.partyDcNo,
-                  productionLineId: nextInside ? pcsForm.productionLineId : 0,
-                  shiftId: nextInside ? pcsForm.shiftId : 0,
-                  items: pcsForm.items.map((item) => ({
-                    ...item,
-                    ratePerPc: nextInside ? "" : item.ratePerPc,
-                  })),
-                });
-              }}
-            />
-          </Field>
-          {pcsForm.isInside ? (
+          {!isInterProcess && (
+            <Field>
+              <FieldLabel>Execution Mode</FieldLabel>
+              <SmartSelect
+                value={pcsForm.isInside ? "IN" : "OUT"}
+                allowEmpty={false}
+                options={[
+                  { value: "IN", label: "In-House Production Line" },
+                  { value: "OUT", label: "Outside CMT / Print Party" },
+                ]}
+                onChange={(val) => {
+                  const nextInside = val === "IN";
+                  setPcsForm({
+                    ...pcsForm,
+                    isInside: nextInside,
+                    partyId: nextInside ? 0 : pcsForm.partyId,
+                    vehicleNo: nextInside ? "" : pcsForm.vehicleNo,
+                    partyDcNo: nextInside ? "" : pcsForm.partyDcNo,
+                    productionLineId: nextInside ? pcsForm.productionLineId : 0,
+                    shiftId: nextInside ? pcsForm.shiftId : 0,
+                    items: pcsForm.items.map((item) => ({
+                      ...item,
+                      ratePerPc: nextInside ? "" : item.ratePerPc,
+                    })),
+                  });
+                }}
+              />
+            </Field>
+          )}
+          {pcsForm.isInside && !isInterProcess ? (
             <>
               <Field>
                 <FieldLabel>Production Line</FieldLabel>

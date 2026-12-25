@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { notFound } from "next/navigation";
 import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
@@ -32,6 +33,9 @@ export default async function PrintPieceMovementPage({
   const { id } = await params;
   const docId = Number(id);
 
+  const fromPartyAlias = alias(parties, "print_pcs_from_party");
+  const fromProcessAlias = alias(processes, "print_pcs_from_process");
+
   const [company] = await db.select().from(companyProfile).limit(1);
   const [doc] = await db
     .select({
@@ -46,6 +50,9 @@ export default async function PrintPieceMovementPage({
       vehicleNo: pieceMovements.vehicleNo,
       bundleCode: pieceMovements.bundleCode,
       remarks: pieceMovements.remarks,
+      fromPartyName: fromPartyAlias.name,
+      fromPartyCity: fromPartyAlias.city,
+      fromPartyGstin: fromPartyAlias.gstin,
       partyName: parties.name,
       partyAddress: parties.addressLine1,
       partyCity: parties.city,
@@ -54,13 +61,16 @@ export default async function PrintPieceMovementPage({
       orderNo: orders.orderNo,
       styleNo: orders.styleNo,
       garmentName: garmentTypes.name,
+      fromProcessName: fromProcessAlias.name,
       toProcessName: processes.name,
     })
     .from(pieceMovements)
+    .leftJoin(fromPartyAlias, eq(pieceMovements.fromPartyId, fromPartyAlias.id))
     .leftJoin(parties, eq(pieceMovements.partyId, parties.id))
     .leftJoin(productionLines, eq(pieceMovements.productionLineId, productionLines.id))
     .leftJoin(orders, eq(pieceMovements.orderId, orders.id))
     .leftJoin(garmentTypes, eq(pieceMovements.garmentTypeId, garmentTypes.id))
+    .leftJoin(fromProcessAlias, eq(pieceMovements.fromProcessId, fromProcessAlias.id))
     .leftJoin(processes, eq(pieceMovements.toProcessId, processes.id))
     .where(eq(pieceMovements.id, docId))
     .limit(1);
@@ -95,17 +105,35 @@ export default async function PrintPieceMovementPage({
   const totalGood = items.reduce((s, i) => s + i.goodQty, 0);
   const totalMistake = items.reduce((s, i) => s + i.mistakeQty, 0);
 
+  const isInterProcess = doc.movementType === "INTER_PROCESS_TRANSFER";
+
   return (
     <LegacyPrintShell
       backHref="/production/pieces"
       backLabel="Back to Piece Movements"
-      title={`${doc.movementType.replace("_", " ")} - ${doc.toProcessName?.toUpperCase() ?? ""}`}
+      title={
+        isInterProcess
+          ? `INTER-PROCESS TRANSFER - ${doc.fromProcessName?.toUpperCase() ?? "STAGE 1"} TO ${doc.toProcessName?.toUpperCase() ?? "STAGE 2"}`
+          : `${doc.movementType.replace("_", " ")} - ${doc.toProcessName?.toUpperCase() ?? ""}`
+      }
     >
       <div className="grid grid-cols-2 border border-black mb-2">
         <div className="p-2 border-r border-black">
-          <div className="font-bold text-xs uppercase">{company?.name ?? "Garment ERP"}</div>
-          <div>{[company?.addressLine1, company?.city, company?.pincode].filter(Boolean).join(", ")}</div>
-          <div>Phone: {company?.phone ?? "—"} | GSTIN: {company?.gstin ?? "—"}</div>
+          {isInterProcess ? (
+            <>
+              <div className="font-bold text-xs uppercase">
+                From : {doc.fromPartyName ?? "—"} ({doc.fromProcessName ?? "Stage 1"})
+              </div>
+              <div>City: {doc.fromPartyCity ?? "—"} | GSTIN: {doc.fromPartyGstin ?? "—"}</div>
+              <div>Principal: {company?.name ?? "Garment ERP"} (GSTIN: {company?.gstin ?? "—"})</div>
+            </>
+          ) : (
+            <>
+              <div className="font-bold text-xs uppercase">{company?.name ?? "Garment ERP"}</div>
+              <div>{[company?.addressLine1, company?.city, company?.pincode].filter(Boolean).join(", ")}</div>
+              <div>Phone: {company?.phone ?? "—"} | GSTIN: {company?.gstin ?? "—"}</div>
+            </>
+          )}
         </div>
         <div className="p-2">
           <div>

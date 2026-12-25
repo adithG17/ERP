@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { notFound } from "next/navigation";
 import { db } from "@/core/db";
 import { requirePermission } from "@/core/auth";
@@ -34,16 +35,24 @@ export default async function PrintJobWorkDcPage({
   const { id } = await params;
   const dcId = Number(id);
 
+  const fromPartyAlias = alias(parties, "print_dc_from_party");
+  const fromProcessAlias = alias(processes, "print_dc_from_process");
+
   const [company] = await db.select().from(companyProfile).limit(1);
   const [dc] = await db
     .select({
       id: jobWorkDcs.id,
       dcNo: jobWorkDcs.dcNo,
       dcDate: jobWorkDcs.dcDate,
+      direction: jobWorkDcs.direction,
       vehicleNo: jobWorkDcs.vehicleNo,
       deliveredBy: jobWorkDcs.deliveredBy,
       goodsValue: jobWorkDcs.goodsValue,
       remarks: jobWorkDcs.remarks,
+      fromProcessName: fromProcessAlias.name,
+      fromPartyName: fromPartyAlias.name,
+      fromPartyCity: fromPartyAlias.city,
+      fromPartyGstin: fromPartyAlias.gstin,
       processName: processes.name,
       programNo: yarnFabricPrograms.programNo,
       partyName: parties.name,
@@ -53,6 +62,8 @@ export default async function PrintJobWorkDcPage({
       orderNo: orders.orderNo,
     })
     .from(jobWorkDcs)
+    .leftJoin(fromProcessAlias, eq(jobWorkDcs.fromProcessId, fromProcessAlias.id))
+    .leftJoin(fromPartyAlias, eq(jobWorkDcs.fromPartyId, fromPartyAlias.id))
     .leftJoin(processes, eq(jobWorkDcs.processId, processes.id))
     .leftJoin(yarnFabricPrograms, eq(jobWorkDcs.programId, yarnFabricPrograms.id))
     .leftJoin(parties, eq(jobWorkDcs.partyId, parties.id))
@@ -113,17 +124,35 @@ export default async function PrintJobWorkDcPage({
   const totalNet = items.reduce((s, i) => s + Number(i.netWeightKgs || 0), 0);
   const totalGross = items.reduce((s, i) => s + Number(i.grossWeightKgs || 0), 0);
 
+  const isInterProcess = dc.direction === "INTER_PROCESS";
+
   return (
     <LegacyPrintShell
-      backHref="/yarn-fabric/dcs"
+      backHref="/dcs"
       backLabel="Back to Delivery Challans"
-      title={`MATERIAL DELIVERY - ${dc.processName?.toUpperCase() ?? "JOB WORK"}`}
+      title={
+        isInterProcess
+          ? `INTER-PROCESS TRANSFER - ${dc.fromProcessName?.toUpperCase() ?? "STAGE 1"} TO ${dc.processName?.toUpperCase() ?? "STAGE 2"}`
+          : `MATERIAL DELIVERY - ${dc.processName?.toUpperCase() ?? "JOB WORK"}`
+      }
     >
       <div className="grid grid-cols-2 border border-black mb-2">
         <div className="p-2 border-r border-black">
-          <div className="font-bold text-xs uppercase">{company?.name ?? "Garment ERP"}</div>
-          <div>{[company?.addressLine1, company?.city, company?.pincode].filter(Boolean).join(", ")}</div>
-          <div>Phone: {company?.phone ?? "—"} | GSTIN: {company?.gstin ?? "—"}</div>
+          {isInterProcess ? (
+            <>
+              <div className="font-bold text-xs uppercase">
+                From : {dc.fromPartyName ?? "—"} ({dc.fromProcessName ?? "Stage 1"})
+              </div>
+              <div>City: {dc.fromPartyCity ?? "—"} | GSTIN: {dc.fromPartyGstin ?? "—"}</div>
+              <div>Principal: {company?.name ?? "Garment ERP"} (GSTIN: {company?.gstin ?? "—"})</div>
+            </>
+          ) : (
+            <>
+              <div className="font-bold text-xs uppercase">{company?.name ?? "Garment ERP"}</div>
+              <div>{[company?.addressLine1, company?.city, company?.pincode].filter(Boolean).join(", ")}</div>
+              <div>Phone: {company?.phone ?? "—"} | GSTIN: {company?.gstin ?? "—"}</div>
+            </>
+          )}
         </div>
         <div className="p-2">
           <div><strong>To : {dc.partyName}</strong></div>

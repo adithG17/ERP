@@ -13,6 +13,8 @@ export type StockTxnType =
   | "PURCHASE_GRN"
   | "JOB_ISSUE_DC"
   | "JOB_RECEIPT_GRN"
+  | "INTER_PROCESS_OUT"
+  | "INTER_PROCESS_IN"
   | "PURCHASE_RETURN"
   | "JOB_RETURN"
   | "STORE_ISSUE"

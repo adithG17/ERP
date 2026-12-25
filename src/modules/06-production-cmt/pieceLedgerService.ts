@@ -5,6 +5,8 @@ export type PieceTxnType =
   | "CUTTING_PROD"
   | "PIECE_DELIVERY"
   | "PIECE_RECEIPT"
+  | "INTER_PROCESS_OUT"
+  | "INTER_PROCESS_IN"
   | "SHIPMENT_DISPATCH"
   | "SHIPMENT_RETURN";
 
@@ -16,6 +18,7 @@ export interface PieceLedgerInput {
   orderId: number;
   garmentTypeId?: number | null;
   processId?: number | null;
+  partyId?: number | null;
   colorComboId?: number | null;
   portionId?: number | null;
   sizeId?: number | null;
@@ -43,6 +46,7 @@ export async function postPieceLedgerEntries(
       orderId: e.orderId,
       garmentTypeId: e.garmentTypeId ?? null,
       processId: e.processId ?? null,
+      partyId: e.partyId ?? null,
       colorComboId: e.colorComboId ?? null,
       portionId: e.portionId ?? null,
       sizeId: e.sizeId ?? null,

@@ -138,7 +138,9 @@ export const jobWorkDcs = pgTable("job_work_dcs", {
     .references(() => financialYears.id),
   dcNo: text("dc_no").notNull().unique(),
   dcDate: date("dc_date").notNull(),
-  direction: text("direction").default("OUTWARD").notNull(), // OUTWARD | INWARD
+  direction: text("direction").default("OUTWARD").notNull(), // OUTWARD | INWARD | INTER_PROCESS
+  fromProcessId: integer("from_process_id").references(() => processes.id),
+  fromPartyId: integer("from_party_id").references(() => parties.id),
   processId: integer("process_id")
     .notNull()
     .references(() => processes.id),
@@ -146,6 +148,7 @@ export const jobWorkDcs = pgTable("job_work_dcs", {
     .notNull()
     .references(() => parties.id),
   programId: integer("program_id").references(() => yarnFabricPrograms.id),
+  toProgramId: integer("to_program_id").references(() => yarnFabricPrograms.id),
   orderId: integer("order_id").references(() => orders.id),
   locationId: integer("location_id").references(() => locations.id),
   toLocationId: integer("to_location_id").references(() => locations.id),

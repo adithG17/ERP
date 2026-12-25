@@ -18,6 +18,8 @@ import { parties, processes } from "@/modules/02-masters/schema";
 import { orders } from "@/modules/03-merchandising/schema";
 
 const orderBuyerAlias = alias(parties, "yfdc_order_buyer");
+const fromPartyAlias = alias(parties, "yfdc_from_party");
+const fromProcessAlias = alias(processes, "yfdc_from_process");
 
 export async function GET() {
   try {
@@ -29,11 +31,16 @@ export async function GET() {
         dcDate: jobWorkDcs.dcDate,
         direction: jobWorkDcs.direction,
         partyDcNo: jobWorkDcs.partyDcNo,
+        fromProcessId: jobWorkDcs.fromProcessId,
+        fromProcessName: fromProcessAlias.name,
+        fromPartyId: jobWorkDcs.fromPartyId,
+        fromPartyName: fromPartyAlias.name,
         processId: jobWorkDcs.processId,
         processName: processes.name,
         partyId: jobWorkDcs.partyId,
         partyName: parties.name,
         programId: jobWorkDcs.programId,
+        toProgramId: jobWorkDcs.toProgramId,
         orderId: jobWorkDcs.orderId,
         orderNo: orders.orderNo,
         styleNo: orders.styleNo,
@@ -44,6 +51,8 @@ export async function GET() {
         status: jobWorkDcs.status,
       })
       .from(jobWorkDcs)
+      .leftJoin(fromProcessAlias, eq(jobWorkDcs.fromProcessId, fromProcessAlias.id))
+      .leftJoin(fromPartyAlias, eq(jobWorkDcs.fromPartyId, fromPartyAlias.id))
       .leftJoin(processes, eq(jobWorkDcs.processId, processes.id))
       .leftJoin(parties, eq(jobWorkDcs.partyId, parties.id))
       .leftJoin(orders, eq(jobWorkDcs.orderId, orders.id))
@@ -67,10 +76,13 @@ export async function GET() {
 
 const createDcSchema = z.object({
   dcDate: z.string(),
-  direction: z.enum(["OUTWARD", "INWARD"]).default("OUTWARD"),
+  direction: z.enum(["OUTWARD", "INWARD", "INTER_PROCESS"]).default("OUTWARD"),
+  fromProcessId: z.number().int().optional().nullable(),
+  fromPartyId: z.number().int().optional().nullable(),
   processId: z.number().int(),
   partyId: z.number().int(),
   programId: z.number().int().optional().nullable(),
+  toProgramId: z.number().int().optional().nullable(),
   orderId: z.number().int().optional().nullable(),
   locationId: z.number().int().optional().nullable(),
   toLocationId: z.number().int().optional().nullable(),
@@ -130,6 +142,11 @@ export async function POST(req: Request) {
       });
 
       const isInward = body.direction === "INWARD";
+      const isInterProcess = body.direction === "INTER_PROCESS";
+      if (isInterProcess && (!body.fromPartyId || !body.fromProcessId)) {
+        throw new Error("From Process and From Job Worker are required for inter-process transfers.");
+      }
+
       const [dc] = await tx
         .insert(jobWorkDcs)
         .values({
@@ -138,19 +155,22 @@ export async function POST(req: Request) {
           dcNo,
           dcDate: body.dcDate,
           direction: body.direction,
+          fromProcessId: isInterProcess ? body.fromProcessId || null : null,
+          fromPartyId: isInterProcess ? body.fromPartyId || null : null,
           processId: body.processId,
           partyId: body.partyId,
           programId: body.programId || null,
+          toProgramId: isInterProcess ? body.toProgramId || null : null,
           orderId: body.orderId || null,
-          locationId: body.locationId || null,
-          toLocationId: body.toLocationId || null,
+          locationId: isInterProcess ? null : body.locationId || null,
+          toLocationId: isInterProcess ? null : body.toLocationId || null,
           stockDomain: body.stockDomain,
           partyDcNo: body.partyDcNo || null,
           vehicleNo: body.vehicleNo || null,
           deliveredBy: body.deliveredBy || null,
           headLotNo: body.headLotNo || null,
           goodsValue: String(body.goodsValue ?? "0"),
-          status: isInward ? "RECEIVED" : "ISSUED",
+          status: isInward ? "RECEIVED" : isInterProcess ? "TRANSFERRED" : "ISSUED",
           remarks: body.remarks || null,
           createdBy: user.id,
           updatedBy: user.id,
@@ -177,37 +197,93 @@ export async function POST(req: Request) {
 
         const qty = Number(item.netWeightKgs || 0);
         if (qty > 0) {
-          ledgerEntries.push({
-            unitId: user.unitId,
-            financialYearId: fy.id,
-            txnDate: body.dcDate,
-            stockDomain: body.stockDomain,
-            txnType: (isInward ? "JOB_RECEIPT_GRN" : "JOB_ISSUE_DC") as
-              | "JOB_RECEIPT_GRN"
-              | "JOB_ISSUE_DC",
-            orderId: body.orderId || null,
-            locationId: (isInward ? body.toLocationId || body.locationId : body.locationId) || null,
-            partyId: body.partyId,
-            processId: body.processId,
-            yarnCountId: item.yarnCountId || null,
-            yarnMillId: item.yarnMillId || null,
-            fabricId: item.fabricId || null,
-            colorId: item.colorId || null,
-            diaId: item.diaId || null,
-            lotNo: item.lotNo || body.headLotNo || null,
-            gsm: item.gsm ?? null,
-            qtyDelta: isInward ? Math.abs(qty) : -Math.abs(qty),
-            bagsRollsDelta: isInward
-              ? Math.abs(item.bagsOrRolls)
-              : -Math.abs(item.bagsOrRolls),
-            refDocType: "DC",
-            refDocId: dc.id,
-            refDocNo: dc.dcNo,
-            remarks: isInward
-              ? `Received from job work via ${dc.dcNo}`
-              : `Issued for job work via ${dc.dcNo}`,
-            createdBy: user.id,
-          });
+          if (isInterProcess) {
+            // Offsetting contractor-to-contractor transfer entries keep factory warehouse stock unchanged
+            ledgerEntries.push(
+              {
+                unitId: user.unitId,
+                financialYearId: fy.id,
+                txnDate: body.dcDate,
+                stockDomain: body.stockDomain,
+                txnType: "INTER_PROCESS_OUT" as const,
+                orderId: body.orderId || null,
+                locationId: null,
+                partyId: body.fromPartyId || null,
+                processId: body.fromProcessId || null,
+                yarnCountId: item.yarnCountId || null,
+                yarnMillId: item.yarnMillId || null,
+                fabricId: item.fabricId || null,
+                colorId: item.colorId || null,
+                diaId: item.diaId || null,
+                lotNo: item.lotNo || body.headLotNo || null,
+                gsm: item.gsm ?? null,
+                qtyDelta: -Math.abs(qty),
+                bagsRollsDelta: -Math.abs(item.bagsOrRolls),
+                refDocType: "DC",
+                refDocId: dc.id,
+                refDocNo: dc.dcNo,
+                remarks: `Inter-process transfer out via ${dc.dcNo}`,
+                createdBy: user.id,
+              },
+              {
+                unitId: user.unitId,
+                financialYearId: fy.id,
+                txnDate: body.dcDate,
+                stockDomain: body.stockDomain,
+                txnType: "INTER_PROCESS_IN" as const,
+                orderId: body.orderId || null,
+                locationId: null,
+                partyId: body.partyId,
+                processId: body.processId,
+                yarnCountId: item.yarnCountId || null,
+                yarnMillId: item.yarnMillId || null,
+                fabricId: item.fabricId || null,
+                colorId: item.colorId || null,
+                diaId: item.diaId || null,
+                lotNo: item.lotNo || body.headLotNo || null,
+                gsm: item.gsm ?? null,
+                qtyDelta: Math.abs(qty),
+                bagsRollsDelta: Math.abs(item.bagsOrRolls),
+                refDocType: "DC",
+                refDocId: dc.id,
+                refDocNo: dc.dcNo,
+                remarks: `Inter-process transfer in via ${dc.dcNo}`,
+                createdBy: user.id,
+              }
+            );
+          } else {
+            ledgerEntries.push({
+              unitId: user.unitId,
+              financialYearId: fy.id,
+              txnDate: body.dcDate,
+              stockDomain: body.stockDomain,
+              txnType: (isInward ? "JOB_RECEIPT_GRN" : "JOB_ISSUE_DC") as
+                | "JOB_RECEIPT_GRN"
+                | "JOB_ISSUE_DC",
+              orderId: body.orderId || null,
+              locationId: (isInward ? body.toLocationId || body.locationId : body.locationId) || null,
+              partyId: body.partyId,
+              processId: body.processId,
+              yarnCountId: item.yarnCountId || null,
+              yarnMillId: item.yarnMillId || null,
+              fabricId: item.fabricId || null,
+              colorId: item.colorId || null,
+              diaId: item.diaId || null,
+              lotNo: item.lotNo || body.headLotNo || null,
+              gsm: item.gsm ?? null,
+              qtyDelta: isInward ? Math.abs(qty) : -Math.abs(qty),
+              bagsRollsDelta: isInward
+                ? Math.abs(item.bagsOrRolls)
+                : -Math.abs(item.bagsOrRolls),
+              refDocType: "DC",
+              refDocId: dc.id,
+              refDocNo: dc.dcNo,
+              remarks: isInward
+                ? `Received from job work via ${dc.dcNo}`
+                : `Issued for job work via ${dc.dcNo}`,
+              createdBy: user.id,
+            });
+          }
         }
       }
 
@@ -233,11 +309,22 @@ export async function POST(req: Request) {
         await tx
           .update(yarnFabricPrograms)
           .set({
-            status: isInward ? "PARTIAL" : "ISSUED",
+            status: isInward || isInterProcess ? "PARTIAL" : "ISSUED",
             updatedAt: new Date(),
             updatedBy: user.id,
           })
           .where(eq(yarnFabricPrograms.id, body.programId));
+      }
+
+      if (isInterProcess && body.toProgramId) {
+        await tx
+          .update(yarnFabricPrograms)
+          .set({
+            status: "ISSUED",
+            updatedAt: new Date(),
+            updatedBy: user.id,
+          })
+          .where(eq(yarnFabricPrograms.id, body.toProgramId));
       }
 
       await recordAuditLog(
@@ -250,7 +337,7 @@ export async function POST(req: Request) {
           entityId: dc.id,
           documentNo: dc.dcNo,
           afterJson: dc,
-          summary: `${isInward ? "Received Inward" : "Issued Outward"} Job-Work DC ${dc.dcNo} and posted ${ledgerEntries.length} stock ledger entries`,
+          summary: `${isInterProcess ? "Inter-Process Transfer" : isInward ? "Received Inward" : "Issued Outward"} Job-Work DC ${dc.dcNo} and posted ${ledgerEntries.length} stock ledger entries`,
         },
         tx
       );

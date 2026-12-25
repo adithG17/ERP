@@ -41,9 +41,12 @@ function NewDcInner() {
   const yfDraft = useFormDraft<YarnFabricDcState>("/dcs/new:yf", {
     dcDate: today,
     direction: "OUTWARD",
+    fromProcessId: 0,
+    fromPartyId: 0,
     processId: 0,
     partyId: 0,
     programId: 0,
+    toProgramId: 0,
     orderId: 0,
     locationId: 0,
     stockDomain: "YARN",
@@ -67,6 +70,7 @@ function NewDcInner() {
     docDate: today,
     movementType: "PIECE_DELIVERY",
     isInside: true,
+    fromPartyId: 0,
     partyId: 0,
     productionLineId: 0,
     shiftId: 0,
@@ -210,17 +214,25 @@ function NewDcInner() {
     e.preventDefault();
     const yfForm = yfDraft.value;
     const isInward = yfForm.direction === "INWARD";
+    const isInterProcess = yfForm.direction === "INTER_PROCESS";
+    if (isInterProcess && (!yfForm.fromProcessId || !yfForm.fromPartyId)) {
+      toast.error("Please select From Process and From Job Worker for inter-process transfer.");
+      return;
+    }
     const res = await fetch("/api/v1/yarn-fabric/dcs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...yfForm,
         direction: yfForm.direction ?? "OUTWARD",
-        partyDcNo: isInward ? yfForm.partyDcNo || null : null,
+        fromProcessId: isInterProcess ? yfForm.fromProcessId || null : null,
+        fromPartyId: isInterProcess ? yfForm.fromPartyId || null : null,
+        toProgramId: isInterProcess ? yfForm.toProgramId || null : null,
+        partyDcNo: isInward || isInterProcess ? yfForm.partyDcNo || null : null,
         programId: yfForm.programId || null,
         orderId: yfForm.orderId || null,
-        locationId: isInward ? null : yfForm.locationId || null,
-        toLocationId: isInward ? yfForm.locationId || null : null,
+        locationId: isInward || isInterProcess ? null : yfForm.locationId || null,
+        toLocationId: isInward && !isInterProcess ? yfForm.locationId || null : null,
         items: yfForm.items.map((i) => ({
           ...i,
           bagsOrRolls: Number(i.bagsOrRolls || 0),
@@ -238,7 +250,7 @@ function NewDcInner() {
       return;
     }
     toast.success(
-      `${isInward ? "Received Inward" : "Issued Outward"} Yarn/Fabric DC ${data.dc.dcNo} (Stock ledger & Program synced)`
+      `${isInterProcess ? "Inter-Process Transfer" : isInward ? "Received Inward" : "Issued Outward"} Yarn/Fabric DC ${data.dc.dcNo} (Stock ledger & Program synced)`
     );
     yfDraft.clearDraft();
     router.push("/dcs");
@@ -283,11 +295,18 @@ function NewDcInner() {
     e.preventDefault();
     const pcsForm = pcsDraft.value;
     const isReceipt = pcsForm.movementType.endsWith("_RECEIPT");
+    const isInterProcess = pcsForm.movementType === "INTER_PROCESS_TRANSFER";
+    if (isInterProcess && (!pcsForm.fromProcessId || !pcsForm.fromPartyId || !pcsForm.partyId)) {
+      toast.error("Please select From Process, From Contractor, and To Contractor.");
+      return;
+    }
     const res = await fetch("/api/v1/production/pieces", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...pcsForm,
+        isInside: isInterProcess ? false : pcsForm.isInside,
+        fromPartyId: isInterProcess ? pcsForm.fromPartyId || null : null,
         partyId: pcsForm.partyId || null,
         productionLineId: pcsForm.productionLineId || null,
         shiftId: pcsForm.shiftId || null,
@@ -295,14 +314,14 @@ function NewDcInner() {
         bundles: Number(pcsForm.bundles || 0),
         weightKgs: pcsForm.weightKgs || "0",
         bundleCode: pcsForm.bundleCode || null,
-        partyDcNo: isReceipt && !pcsForm.isInside ? pcsForm.partyDcNo || null : null,
-        vehicleNo: !pcsForm.isInside ? pcsForm.vehicleNo || null : null,
+        partyDcNo: (isReceipt || isInterProcess) && !pcsForm.isInside ? pcsForm.partyDcNo || null : null,
+        vehicleNo: !pcsForm.isInside || isInterProcess ? pcsForm.vehicleNo || null : null,
         items: pcsForm.items.map((i) => ({
           colorComboId: i.colorComboId || null,
           sizeId: i.sizeId || null,
           goodQty: Number(i.goodQty || 0),
           mistakeQty: isReceipt ? Number(i.mistakeQty || 0) : 0,
-          ratePerPc: !pcsForm.isInside ? i.ratePerPc || "0" : "0",
+          ratePerPc: !pcsForm.isInside || isInterProcess ? i.ratePerPc || "0" : "0",
         })),
       }),
     });
@@ -312,7 +331,7 @@ function NewDcInner() {
       return;
     }
     toast.success(
-      `${isReceipt ? "Received" : "Issued"} Piece DC ${data.movement.docNo} (Piece WIP ledger updated)`
+      `${isInterProcess ? "Inter-Process Transfer" : isReceipt ? "Received" : "Issued"} Piece DC ${data.movement.docNo} (Piece WIP ledger updated)`
     );
     pcsDraft.clearDraft();
     router.push("/dcs");

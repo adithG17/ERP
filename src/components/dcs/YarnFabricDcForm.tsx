@@ -16,10 +16,13 @@ import type { DcMasterLookups } from "./types";
 
 export interface YarnFabricDcState {
   dcDate: string;
-  direction: "OUTWARD" | "INWARD";
+  direction: "OUTWARD" | "INWARD" | "INTER_PROCESS";
+  fromProcessId: number;
+  fromPartyId: number;
   processId: number;
   partyId: number;
   programId: number;
+  toProgramId: number;
   orderId: number;
   locationId: number;
   stockDomain: "YARN" | "GREY_FABRIC" | "DYED_FABRIC";
@@ -45,10 +48,17 @@ interface Props {
 }
 
 function inferStockDomain(
-  direction: "OUTWARD" | "INWARD",
+  direction: "OUTWARD" | "INWARD" | "INTER_PROCESS",
   processName: string
 ): "YARN" | "GREY_FABRIC" | "DYED_FABRIC" {
   const n = processName.toLowerCase();
+  if (direction === "INTER_PROCESS") {
+    if (n.includes("compact") || n.includes("finish") || n.includes("dye")) {
+      return "DYED_FABRIC";
+    }
+    if (n.includes("knit")) return "GREY_FABRIC";
+    return "GREY_FABRIC";
+  }
   if (direction === "OUTWARD") {
     if (n.includes("yarn") || n.includes("knit")) return "YARN";
     return "GREY_FABRIC";
@@ -93,6 +103,7 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
 
   const direction = yfForm.direction ?? "OUTWARD";
   const isInward = direction === "INWARD";
+  const isInterProcess = direction === "INTER_PROCESS";
   const selectedProcess = processes.find((p) => p.id === yfForm.processId);
   const processName = selectedProcess?.name ?? "";
 
@@ -118,9 +129,15 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
               options={[
                 { value: "OUTWARD", label: "Outward — Issue to Job Worker" },
                 { value: "INWARD", label: "Inward — Receive from Job Worker" },
+                { value: "INTER_PROCESS", label: "Inter-Process — Party A → Party B" },
               ]}
               onChange={(val) => {
-                const nextDir = val === "INWARD" ? "INWARD" : "OUTWARD";
+                const nextDir =
+                  val === "INWARD"
+                    ? "INWARD"
+                    : val === "INTER_PROCESS"
+                      ? "INTER_PROCESS"
+                      : "OUTWARD";
                 const nextDomain = selectedProcess
                   ? inferStockDomain(nextDir, selectedProcess.name)
                   : yfForm.stockDomain;
@@ -131,8 +148,11 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
                 setYfForm({
                   ...yfForm,
                   direction: nextDir,
+                  fromProcessId: nextDir === "INTER_PROCESS" ? yfForm.fromProcessId : 0,
+                  fromPartyId: nextDir === "INTER_PROCESS" ? yfForm.fromPartyId : 0,
+                  toProgramId: nextDir === "INTER_PROCESS" ? yfForm.toProgramId : 0,
                   stockDomain: nextDomain,
-                  partyDcNo: nextDir === "INWARD" ? yfForm.partyDcNo : "",
+                  partyDcNo: nextDir === "INWARD" || nextDir === "INTER_PROCESS" ? yfForm.partyDcNo : "",
                   items: cleanItemsForDomain(yfForm.items, nextDomain, nextShowColor),
                 });
               }}
@@ -149,7 +169,7 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
             />
           </Field>
           <Field>
-            <FieldLabel>Knit / Dye Program</FieldLabel>
+            <FieldLabel>{isInterProcess ? "From Program" : "Knit / Dye Program"}</FieldLabel>
             <SmartSelect
               value={yfForm.programId}
               emptyOptionLabel="Optional"
@@ -174,20 +194,96 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
                   nextDomain === "DYED_FABRIC" ||
                   (nextDomain === "YARN" &&
                     (isInward || (nextProc?.name ?? "").toLowerCase().includes("dye")));
-                setYfForm({
-                  ...yfForm,
-                  programId: nextProgramId,
-                  processId: nextProcessId,
-                  partyId: prog.partyId ?? yfForm.partyId,
-                  orderId: prog.orderId ?? yfForm.orderId,
-                  stockDomain: nextDomain,
-                  items: cleanItemsForDomain(yfForm.items, nextDomain, nextShowColor),
-                });
+                if (isInterProcess) {
+                  setYfForm({
+                    ...yfForm,
+                    programId: nextProgramId,
+                    fromProcessId: nextProcessId,
+                    fromPartyId: prog.partyId ?? yfForm.fromPartyId,
+                    orderId: prog.orderId ?? yfForm.orderId,
+                    stockDomain: nextDomain,
+                    items: cleanItemsForDomain(yfForm.items, nextDomain, nextShowColor),
+                  });
+                } else {
+                  setYfForm({
+                    ...yfForm,
+                    programId: nextProgramId,
+                    processId: nextProcessId,
+                    partyId: prog.partyId ?? yfForm.partyId,
+                    orderId: prog.orderId ?? yfForm.orderId,
+                    stockDomain: nextDomain,
+                    items: cleanItemsForDomain(yfForm.items, nextDomain, nextShowColor),
+                  });
+                }
               }}
             />
           </Field>
+          {isInterProcess && (
+            <>
+              <Field>
+                <FieldLabel>From Process (Dispatching) *</FieldLabel>
+                <SmartSelect
+                  value={yfForm.fromProcessId}
+                  allowEmpty={false}
+                  placeholder="Select From Process..."
+                  options={filterProcessesByCategory(processes, "YARN_FABRIC")
+                    .filter((p) => p.name.toLowerCase() !== "yarn purchase")
+                    .map((p) => ({ value: p.id, label: p.name }))}
+                  onChange={(val) => {
+                    const nextFromProc = Number(val);
+                    const validParties = filterPartiesByRole(parties, "JOB_WORKER", nextFromProc);
+                    const partyValid = validParties.some((p) => p.id === yfForm.fromPartyId);
+                    const proc = processes.find((p) => p.id === nextFromProc);
+                    const nextDomain = proc ? inferStockDomain(direction, proc.name) : yfForm.stockDomain;
+                    setYfForm({
+                      ...yfForm,
+                      fromProcessId: nextFromProc,
+                      fromPartyId: partyValid ? yfForm.fromPartyId : 0,
+                      stockDomain: nextDomain,
+                    });
+                  }}
+                />
+              </Field>
+              <Field>
+                <FieldLabel>From Job Worker *</FieldLabel>
+                <SmartSelect
+                  value={yfForm.fromPartyId}
+                  allowEmpty={false}
+                  placeholder="Select Dispatching Party..."
+                  options={filterPartiesByRole(parties, "JOB_WORKER", yfForm.fromProcessId).map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                  }))}
+                  onChange={(val) => setYfForm({ ...yfForm, fromPartyId: Number(val) })}
+                />
+              </Field>
+              <Field>
+                <FieldLabel>To Program (Optional)</FieldLabel>
+                <SmartSelect
+                  value={yfForm.toProgramId}
+                  emptyOptionLabel="Optional"
+                  placeholder="Optional"
+                  options={programs.map((p) => ({
+                    value: p.id,
+                    label: `${p.programNo} (${p.status})`,
+                  }))}
+                  onChange={(val) => {
+                    const nextToProgId = Number(val) || 0;
+                    const prog = programs.find((p) => p.id === nextToProgId);
+                    setYfForm({
+                      ...yfForm,
+                      toProgramId: nextToProgId,
+                      processId: prog?.processId ?? yfForm.processId,
+                      partyId: prog?.partyId ?? yfForm.partyId,
+                      orderId: prog?.orderId ?? yfForm.orderId,
+                    });
+                  }}
+                />
+              </Field>
+            </>
+          )}
           <Field>
-            <FieldLabel>Process *</FieldLabel>
+            <FieldLabel>{isInterProcess ? "To Process (Receiving) *" : "Process *"}</FieldLabel>
             <SmartSelect
               value={yfForm.processId}
               allowEmpty={false}
@@ -203,7 +299,11 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
                 const proc = processes.find((p) => p.id === nextProcessId);
                 const validParties = filterPartiesByRole(parties, "JOB_WORKER", nextProcessId);
                 const partyValid = validParties.some((p) => p.id === yfForm.partyId);
-                const nextDomain = proc ? inferStockDomain(direction, proc.name) : yfForm.stockDomain;
+                const nextDomain = isInterProcess
+                  ? yfForm.stockDomain
+                  : proc
+                    ? inferStockDomain(direction, proc.name)
+                    : yfForm.stockDomain;
                 const nextShowColor =
                   nextDomain === "DYED_FABRIC" ||
                   (nextDomain === "YARN" &&
@@ -233,7 +333,7 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
             />
           </Field>
           <Field>
-            <FieldLabel>Job Worker *</FieldLabel>
+            <FieldLabel>{isInterProcess ? "To Job Worker *" : "Job Worker *"}</FieldLabel>
             <SmartSelect
               value={yfForm.partyId}
               allowEmpty={false}
@@ -279,25 +379,27 @@ export function YarnFabricDcForm({ lookups, yfForm, setYfForm, onSubmit }: Props
               onChange={(val) => setYfForm({ ...yfForm, orderId: Number(val) || 0 })}
             />
           </Field>
-          <Field>
-            <FieldLabel>{isInward ? "To Store (Receiving)" : "From Store"}</FieldLabel>
-            <SmartSelect
-              value={yfForm.locationId}
-              emptyOptionLabel="Default Store"
-              placeholder="Default Store"
-              options={locations.map((l) => ({ value: l.id, label: l.name }))}
-              onChange={(val) => setYfForm({ ...yfForm, locationId: Number(val) || 0 })}
-              quickAdd={{
-                catalogType: "locations",
-                placeholderLabel: "store location",
-                onCreated: (c) => {
-                  setLocations((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
-                  setYfForm((prev) => ({ ...prev, locationId: c.id }));
-                },
-              }}
-            />
-          </Field>
-          {isInward && (
+          {!isInterProcess && (
+            <Field>
+              <FieldLabel>{isInward ? "To Store (Receiving)" : "From Store"}</FieldLabel>
+              <SmartSelect
+                value={yfForm.locationId}
+                emptyOptionLabel="Default Store"
+                placeholder="Default Store"
+                options={locations.map((l) => ({ value: l.id, label: l.name }))}
+                onChange={(val) => setYfForm({ ...yfForm, locationId: Number(val) || 0 })}
+                quickAdd={{
+                  catalogType: "locations",
+                  placeholderLabel: "store location",
+                  onCreated: (c) => {
+                    setLocations((prev) => (prev.some((x) => x.id === c.id) ? prev : [...prev, c]));
+                    setYfForm((prev) => ({ ...prev, locationId: c.id }));
+                  },
+                }}
+              />
+            </Field>
+          )}
+          {(isInward || isInterProcess) && (
             <Field>
               <FieldLabel htmlFor="yf-party-dc">Party DC No</FieldLabel>
               <Input

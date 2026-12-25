@@ -23,6 +23,8 @@ import {
 import { orders } from "@/modules/03-merchandising/schema";
 
 const orderBuyerAlias = alias(parties, "pcs_order_buyer");
+const fromPartyAlias = alias(parties, "pcs_from_party");
+const fromProcessAlias = alias(processes, "pcs_from_process");
 
 export async function GET() {
   try {
@@ -35,22 +37,26 @@ export async function GET() {
           docDate: pieceMovements.docDate,
           movementType: pieceMovements.movementType,
           isInside: pieceMovements.isInside,
+          fromPartyName: fromPartyAlias.name,
           partyName: parties.name,
           lineName: productionLines.name,
           orderNo: orders.orderNo,
           styleNo: orders.styleNo,
           buyerCode: orderBuyerAlias.code,
           buyerName: orderBuyerAlias.name,
+          fromProcessName: fromProcessAlias.name,
           toProcessName: processes.name,
           bundles: pieceMovements.bundles,
           weightKgs: pieceMovements.weightKgs,
           bundleCode: pieceMovements.bundleCode,
         })
         .from(pieceMovements)
+        .leftJoin(fromPartyAlias, eq(pieceMovements.fromPartyId, fromPartyAlias.id))
         .leftJoin(parties, eq(pieceMovements.partyId, parties.id))
         .leftJoin(productionLines, eq(pieceMovements.productionLineId, productionLines.id))
         .leftJoin(orders, eq(pieceMovements.orderId, orders.id))
         .leftJoin(orderBuyerAlias, eq(orders.buyerId, orderBuyerAlias.id))
+        .leftJoin(fromProcessAlias, eq(pieceMovements.fromProcessId, fromProcessAlias.id))
         .leftJoin(processes, eq(pieceMovements.toProcessId, processes.id))
         .orderBy(desc(pieceMovements.createdAt)),
       db.select().from(pieceMovementItems),
@@ -106,8 +112,10 @@ const createMovementSchema = z.object({
     "PIECE_RECEIPT",
     "BIT_DELIVERY",
     "BIT_RECEIPT",
+    "INTER_PROCESS_TRANSFER",
   ]),
   isInside: z.boolean().default(true),
+  fromPartyId: z.number().int().optional().nullable(),
   partyId: z.number().int().optional().nullable(),
   productionLineId: z.number().int().optional().nullable(),
   shiftId: z.number().int().optional().nullable(),
@@ -142,6 +150,7 @@ export async function POST(req: Request) {
 
     const isBit = body.movementType.startsWith("BIT_");
     const isReceipt = body.movementType.endsWith("_RECEIPT");
+    const isInterProcess = body.movementType === "INTER_PROCESS_TRANSFER";
 
     const created = await db.transaction(async (tx) => {
       const fy = await getActiveFinancialYear(tx);
@@ -159,7 +168,8 @@ export async function POST(req: Request) {
           docNo,
           docDate: body.docDate,
           movementType: body.movementType,
-          isInside: body.isInside,
+          isInside: isInterProcess ? false : body.isInside,
+          fromPartyId: isInterProcess ? body.fromPartyId || null : null,
           partyId: body.partyId || null,
           productionLineId: body.productionLineId || null,
           shiftId: body.shiftId || null,
@@ -191,7 +201,50 @@ export async function POST(req: Request) {
         });
 
         if (item.goodQty > 0) {
-          if (isReceipt) {
+          if (isInterProcess) {
+            if (body.fromProcessId) {
+              ledgerEntries.push({
+                unitId: user.unitId,
+                financialYearId: fy.id,
+                txnDate: body.docDate,
+                txnType: "INTER_PROCESS_OUT" as const,
+                orderId: body.orderId,
+                garmentTypeId: body.garmentTypeId || null,
+                processId: body.fromProcessId,
+                partyId: body.fromPartyId || null,
+                colorComboId: item.colorComboId || null,
+                portionId: item.portionId || null,
+                sizeId: item.sizeId || null,
+                isBitPcs: isBit,
+                isRejected: false,
+                qtyDelta: -Math.abs(item.goodQty),
+                refDocType: "PCS_DOC",
+                refDocId: mov.id,
+                refDocNo: mov.docNo,
+                createdBy: user.id,
+              });
+            }
+            ledgerEntries.push({
+              unitId: user.unitId,
+              financialYearId: fy.id,
+              txnDate: body.docDate,
+              txnType: "INTER_PROCESS_IN" as const,
+              orderId: body.orderId,
+              garmentTypeId: body.garmentTypeId || null,
+              processId: body.toProcessId,
+              partyId: body.partyId || null,
+              colorComboId: item.colorComboId || null,
+              portionId: item.portionId || null,
+              sizeId: item.sizeId || null,
+              isBitPcs: isBit,
+              isRejected: false,
+              qtyDelta: Math.abs(item.goodQty),
+              refDocType: "PCS_DOC",
+              refDocId: mov.id,
+              refDocNo: mov.docNo,
+              createdBy: user.id,
+            });
+          } else if (isReceipt) {
             ledgerEntries.push({
               unitId: user.unitId,
               financialYearId: fy.id,
@@ -200,6 +253,7 @@ export async function POST(req: Request) {
               orderId: body.orderId,
               garmentTypeId: body.garmentTypeId || null,
               processId: body.toProcessId,
+              partyId: body.partyId || null,
               colorComboId: item.colorComboId || null,
               portionId: item.portionId || null,
               sizeId: item.sizeId || null,
@@ -222,6 +276,7 @@ export async function POST(req: Request) {
                 orderId: body.orderId,
                 garmentTypeId: body.garmentTypeId || null,
                 processId: body.fromProcessId,
+                partyId: body.partyId || null,
                 colorComboId: item.colorComboId || null,
                 portionId: item.portionId || null,
                 sizeId: item.sizeId || null,
@@ -246,6 +301,7 @@ export async function POST(req: Request) {
             orderId: body.orderId,
             garmentTypeId: body.garmentTypeId || null,
             processId: body.toProcessId,
+            partyId: body.partyId || null,
             colorComboId: item.colorComboId || null,
             portionId: item.portionId || null,
             sizeId: item.sizeId || null,

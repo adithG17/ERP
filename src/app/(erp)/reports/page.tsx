@@ -5,12 +5,24 @@ import { buttonVariants } from "@/components/ui/button";
 
 const REPORT_LINKS = [
   {
+    title: "Order 360° Overview (Programs, Processes, Stock & Spend)",
+    href: "/order-overview",
+  },
+  {
     title: "Buyer Order & Budget Summary",
     href: "/merchandising/orders",
   },
   {
     title: "Yarn, Fabric & Stores Stock Ledger",
     href: "/procurement/stock",
+  },
+  {
+    title: "Accessory & Material Accountability (Contractor / Order)",
+    href: "/procurement/stock?tab=accountability",
+  },
+  {
+    title: "Contractor Piece & Payment Reconciliation",
+    href: "/billing/contractor-payments",
   },
   {
     title: "Production WIP & Cutting Progress",

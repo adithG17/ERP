@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Box, Download, Layers, Package, Palette, Shirt, Warehouse } from "lucide-react";
 import { cn, formatDate, formatErpLabel, formatNumber } from "@/lib/utils";
 import { formatOrderDisplay, orderSearchText } from "@/lib/orderOptions";
 import { downloadExcelSheet } from "@/core/printing/exportExcel";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
+import { MaterialAccountabilityView } from "@/components/procurement/MaterialAccountabilityView";
 import { UnderlineTabs, WorkspaceTabs } from "@/components/ui/tabs";
 import {
   Table,
@@ -61,9 +63,11 @@ interface MovementRow {
   remarks: string | null;
 }
 
-export default function StockLedgerPage() {
+function StockLedgerInner() {
+  const searchParams = useSearchParams();
+  const initialTab = searchParams.get("tab") === "accountability" ? "accountability" : "balances";
   const [domain, setDomain] = useState("");
-  const [view, setView] = useState<"balances" | "passbook">("balances");
+  const [view, setView] = useState<"balances" | "passbook" | "accountability">(initialTab);
   const [balances, setBalances] = useState<BalanceRow[]>([]);
   const [movements, setMovements] = useState<MovementRow[]>([]);
   const [search, setSearch] = useState("");
@@ -136,21 +140,23 @@ export default function StockLedgerPage() {
       <PageHeader
         title="Stock On-Hand & Stock Ledger"
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              downloadExcelSheet(
-                (view === "balances" ? filteredBalances : filteredMovements) as unknown as Record<
-                  string,
-                  unknown
-                >[],
-                view === "balances" ? "stock_balances" : "stock_passbook"
-              )
-            }
-          >
-            <Download data-icon="inline-start" /> Export Excel
-          </Button>
+          view !== "accountability" ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                downloadExcelSheet(
+                  (view === "balances" ? filteredBalances : filteredMovements) as unknown as Record<
+                    string,
+                    unknown
+                  >[],
+                  view === "balances" ? "stock_balances" : "stock_passbook"
+                )
+              }
+            >
+              <Download data-icon="inline-start" /> Export Excel
+            </Button>
+          ) : undefined
         }
       />
 
@@ -177,27 +183,32 @@ export default function StockLedgerPage() {
         options={[
           { value: "balances", label: "Current Balances", count: balances.length },
           { value: "passbook", label: "Passbook Ledger", count: movements.length },
+          { value: "accountability", label: "Contractor Accountability" },
         ]}
       />
 
-      <RecordsToolbar
-        search={search}
-        onSearchChange={setSearch}
-        searchPlaceholder={
-          view === "balances"
-            ? "Search item, color, lot, order..."
-            : "Search ref doc, item, party, order..."
-        }
-        count={view === "balances" ? filteredBalances.length : filteredMovements.length}
-        sortDir={view === "passbook" ? sortDir : undefined}
-        onToggleSort={
-          view === "passbook"
-            ? () => setSortDir((d) => (d === "asc" ? "desc" : "asc"))
-            : undefined
-        }
-      />
+      {view === "accountability" ? (
+        <MaterialAccountabilityView externalDomain={domain} />
+      ) : (
+        <>
+          <RecordsToolbar
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder={
+              view === "balances"
+                ? "Search item, color, lot, order..."
+                : "Search ref doc, item, party, order..."
+            }
+            count={view === "balances" ? filteredBalances.length : filteredMovements.length}
+            sortDir={view === "passbook" ? sortDir : undefined}
+            onToggleSort={
+              view === "passbook"
+                ? () => setSortDir((d) => (d === "asc" ? "desc" : "asc"))
+                : undefined
+            }
+          />
 
-      <TableContainer>
+          <TableContainer>
         {loading ? (
           <TableSkeleton rows={6} cols={view === "balances" ? 5 : 6} />
         ) : view === "balances" ? (
@@ -294,7 +305,17 @@ export default function StockLedgerPage() {
             </TableBody>
           </Table>
         )}
-      </TableContainer>
+          </TableContainer>
+        </>
+      )}
     </div>
+  );
+}
+
+export default function StockLedgerPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-xs text-muted-foreground">Loading stock ledger...</div>}>
+      <StockLedgerInner />
+    </Suspense>
   );
 }

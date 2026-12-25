@@ -539,6 +539,12 @@ export function OrderWorkspace({ orderId }: { orderId: number }) {
               </button>
             )}
             <Link
+              href={`/order-overview?orderId=${order.id}`}
+              className="inline-flex items-center gap-1.5 rounded border border-input px-3 py-1.5 text-xs font-semibold text-foreground/90 hover:bg-muted/50"
+            >
+              Order Overview
+            </Link>
+            <Link
               href={`/merchandising/orders/${order.id}/print`}
               className="inline-flex items-center gap-1.5 rounded border border-input px-3 py-1.5 text-xs font-semibold text-foreground/90 hover:bg-muted/50"
             >

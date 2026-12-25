@@ -60,6 +60,7 @@ const NAV_SECTIONS = [
     label: "Overview",
     items: [
       { href: "/", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/order-overview", label: "Order Overview", icon: ClipboardList },
       { href: "/dcs", label: "Delivery Challans", icon: Truck },
       { href: "/reports", label: "Reports & Excel", icon: FileSpreadsheet },
     ],
@@ -110,6 +111,7 @@ const NAV_SECTIONS = [
     label: "Billing & Accounts",
     items: [
       { href: "/billing/bills", label: "Bills & Invoices", icon: Receipt },
+      { href: "/billing/contractor-payments", label: "Contractor Payments", icon: Users },
       { href: "/billing/debit-notes", label: "Debit Notes", icon: ClipboardList },
       { href: "/accounting/vouchers", label: "Cash & Bank Vouchers", icon: Landmark },
       { href: "/accounting/ledgers", label: "Ledgers, Ageing & Tax", icon: Calculator },

@@ -16,6 +16,7 @@ import {
   uoms,
 } from "../02-masters/schema";
 import { orders } from "../03-merchandising/schema";
+import { productionJobOrders } from "../06-production-cmt/schema";
 
 // ==========================================
 // 1. Purchase, Job-Work & Sales Bills
@@ -80,6 +81,7 @@ export const billItems = pgTable("bill_items", {
     .notNull()
     .references(() => bills.id, { onDelete: "cascade" }),
   orderId: integer("order_id").references(() => orders.id),
+  jobOrderId: integer("job_order_id").references(() => productionJobOrders.id),
   description: text("description").notNull(),
   hsnSacCode: text("hsn_sac_code"),
   refDcNo: text("ref_dc_no"),

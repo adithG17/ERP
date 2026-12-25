@@ -104,7 +104,17 @@ export default function BillsPage() {
     <div className="flex flex-col gap-5">
       <PageHeader
         title="Purchase, Job-Work & Sales Billing"
-        actions={<NewEntryLink href="/billing/bills/new" label="New Bill / Invoice" />}
+        actions={
+          <div className="flex items-center gap-2">
+            <Link
+              href="/billing/contractor-payments"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              Contractor Payments
+            </Link>
+            <NewEntryLink href="/billing/bills/new" label="New Bill / Invoice" />
+          </div>
+        }
       />
 
       <RecordsToolbar

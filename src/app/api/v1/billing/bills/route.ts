@@ -86,6 +86,7 @@ const createBillSchema = z.object({
     .array(
       z.object({
         orderId: z.number().int().optional().nullable(),
+        jobOrderId: z.number().int().optional().nullable(),
         description: z.string().min(1),
         hsnSacCode: z.string().optional().nullable(),
         refDcNo: z.string().optional().nullable(),
@@ -177,6 +178,7 @@ export async function POST(req: Request) {
         await tx.insert(billItems).values({
           billId: bill.id,
           orderId: item.orderId || body.orderId || null,
+          jobOrderId: item.jobOrderId || null,
           description: item.description,
           hsnSacCode: item.hsnSacCode || null,
           refDcNo: item.refDcNo || null,
